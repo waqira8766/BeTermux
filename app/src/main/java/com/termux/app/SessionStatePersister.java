@@ -46,13 +46,15 @@ public final class SessionStatePersister {
     }
 
     private static File stateFile() {
-        File dir = new File(TermuxConstants.TERMUX_FILES_DIR_PATH, DIR_NAME);
-        if (!dir.exists()) dir.mkdirs();
-        return new File(dir, FILE_NAME);
+        return new File(new File(TermuxConstants.TERMUX_FILES_DIR_PATH, DIR_NAME), FILE_NAME);
     }
 
     /** Best-effort snapshot of the current session list. Never throws. Atomic rename on success. */
     public static void save(Context ctx, List<TermuxSession> sessions) {
+        save(stateFile(), sessions);
+    }
+
+    static void save(File file, List<TermuxSession> sessions) {
         if (sessions == null) return;
         try {
             JSONArray arr = new JSONArray();
@@ -92,13 +94,14 @@ public final class SessionStatePersister {
                 o.put("workspace", workspace);
                 arr.put(o);
             }
-            File f   = stateFile();
-            File tmp = new File(f.getParentFile(), FILE_NAME + ".tmp");
+            File directory = file.getParentFile();
+            if (!directory.exists()) directory.mkdirs();
+            File tmp = new File(directory, file.getName() + ".tmp");
             try (FileWriter w = new FileWriter(tmp)) {
                 w.write(arr.toString());
             }
             // POSIX rename = atomic on same filesystem.
-            if (!tmp.renameTo(f)) {
+            if (!tmp.renameTo(file)) {
                 tmp.delete();
             }
         } catch (Exception ignored) { }
@@ -206,11 +209,14 @@ public final class SessionStatePersister {
 
     /** Best-effort load of the last snapshot. Never throws; returns an empty list on any failure. */
     public static List<Snapshot> load() {
+        return load(stateFile());
+    }
+
+    static List<Snapshot> load(File file) {
         List<Snapshot> out = new ArrayList<>();
-        File f = stateFile();
-        if (!f.exists()) return out;
         try {
-            String json = new String(Files.readAllBytes(Paths.get(f.getAbsolutePath())));
+            if (!file.exists()) return out;
+            String json = new String(Files.readAllBytes(file.toPath()));
             JSONArray arr = new JSONArray(json);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
@@ -228,9 +234,12 @@ public final class SessionStatePersister {
 
     /** Drop the snapshot so a subsequent launch starts fresh (used on explicit stop). */
     public static void clear() {
+        clear(stateFile());
+    }
+
+    static void clear(File file) {
         try {
-            File f = stateFile();
-            if (f.exists()) f.delete();
+            if (file.exists()) file.delete();
         } catch (Exception ignored) { }
     }
 

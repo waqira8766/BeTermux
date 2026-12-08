@@ -4,16 +4,19 @@ import android.content.Context;
 
 import com.betermux.workspace.ProjectWorkspace;
 import com.betermux.workspace.WorkspaceManager;
-import com.termux.shared.termux.TermuxConstants;
 import org.junit.Assert;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
 
@@ -29,38 +32,38 @@ import static com.betermux.workspace.WorkspaceModelsKt.DEFAULT_WORKSPACE_ID;
 @RunWith(RobolectricTestRunner.class)
 public class SessionStatePersisterTest {
 
-    private static final File DIR = new File(TermuxConstants.TERMUX_FILES_DIR_PATH, ".termux");
-    private static final File STATE_FILE = new File(DIR, "session_state.json");
+    @Rule
+    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    private File stateFile;
 
     @Before
     public void setUp() {
-        SessionStatePersister.clear();
+        stateFile = new File(temporaryFolder.getRoot(), "session_state.json");
     }
 
     @Test
     public void loadReturnsEmptyWhenNoStateFile() {
-        Assert.assertTrue(SessionStatePersister.load().isEmpty());
+        Assert.assertTrue(SessionStatePersister.load(stateFile).isEmpty());
     }
 
     @Test
     public void clearDoesNotThrowWhenNoStateFile() {
-        SessionStatePersister.clear();
-        Assert.assertFalse(STATE_FILE.exists());
+        SessionStatePersister.clear(stateFile);
+        Assert.assertFalse(stateFile.exists());
     }
 
     @Test
-    public void saveNullAndEmptySessionListDoNotThrow() {
-        Context context = RuntimeEnvironment.getApplication();
-        SessionStatePersister.save(context, null);
-        SessionStatePersister.save(context, java.util.Collections.emptyList());
-        // best-effort: file may or may not be created; either is acceptable
-        Assert.assertTrue(true);
+    public void saveNullAndEmptySessionList() throws Exception {
+        SessionStatePersister.save(stateFile, null);
+        Assert.assertFalse(stateFile.exists());
+        SessionStatePersister.save(stateFile, java.util.Collections.emptyList());
+        Assert.assertEquals("[]", new String(Files.readAllBytes(stateFile.toPath()), StandardCharsets.UTF_8));
     }
 
     @Test
     public void loadKeepsWorkspaceAndCwdAndTreatsMissingLegacyWorkspaceAsEmpty() throws Exception {
-        DIR.mkdirs();
-        try (FileWriter writer = new FileWriter(STATE_FILE)) {
+        try (FileWriter writer = new FileWriter(stateFile)) {
             writer.write("["
                 + "{\"name\":\"backend\",\"cwd\":\"/srv/backend\",\"failsafe\":true,"
                 + "\"resume_command\":\"claude --continue\",\"workspace\":\"backend-workspace\"},"
@@ -68,7 +71,7 @@ public class SessionStatePersisterTest {
                 + "]");
         }
 
-        List<SessionStatePersister.Snapshot> snapshots = SessionStatePersister.load();
+        List<SessionStatePersister.Snapshot> snapshots = SessionStatePersister.load(stateFile);
 
         Assert.assertEquals(2, snapshots.size());
         Assert.assertEquals("/srv/backend", snapshots.get(0).cwd);
