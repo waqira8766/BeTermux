@@ -1,0 +1,7 @@
+#!/bin/sh
+# Invoked only for app-created interactive Debian sessions.
+export ROBOTIX_DIR=${0%/*}
+if [ -x /usr/bin/zsh ]; then
+    ZDOTDIR=$ROBOTIX_DIR exec /usr/bin/zsh -i
+fi
+exec /bin/bash --rcfile "$ROBOTIX_DIR/bashrc" -i

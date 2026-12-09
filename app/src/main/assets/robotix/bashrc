@@ -1,0 +1,9 @@
+[ ! -r "$HOME/.bashrc" ] || . "$HOME/.bashrc"
+. "$ROBOTIX_DIR/common.sh"
+robotix_status
+PS1='\[\e[36m\]\w\[\e[0m\] \$ '
+. "$ROBOTIX_DIR/image.sh"
+robotix_enable_zsh() {
+    apt-get update && apt-get install --no-install-recommends zsh chafa &&
+        ZDOTDIR="$ROBOTIX_DIR" exec /usr/bin/zsh -i
+}

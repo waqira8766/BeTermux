@@ -43,7 +43,7 @@ public final class RobotixEnvironment {
     private static final File ROOT = new File(PREFIX, "var/lib/proot-distro/containers/" + CONTAINER);
     public static final String EXECUTABLE = PREFIX + "/bin/proot-distro";
     static final String[] PACKAGES = ("ca-certificates openssl bash-completion git curl wget openssh-client rsync zip unzip "
-        + "xz-utils zstd bzip2 p7zip-full python3 python3-pip python3-venv nodejs npm rustc cargo gcc g++ make cmake "
+        + "xz-utils zstd bzip2 p7zip-full zsh chafa python3 python3-pip python3-venv nodejs npm rustc cargo gcc g++ make cmake "
         + "pkg-config ffmpeg imagemagick poppler-utils fonts-dejavu-core fonts-liberation fonts-noto-core fontconfig "
         + "libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 libcups2t64 libdrm2 libgbm1 "
         + "libglib2.0-0t64 libasound2t64 libx11-6 libx11-xcb1 libxcb1 libxcomposite1 libxdamage1 libxext6 "
@@ -78,9 +78,17 @@ public final class RobotixEnvironment {
     }
 
     public static String[] loginArguments(Context context) {
-        return loginArguments(com.termux.shared.android.PermissionUtils
+        String[] base = loginArguments(com.termux.shared.android.PermissionUtils
             .checkAndRequestLegacyOrManageExternalStoragePermission(context, -1, false)
             && Environment.getExternalStorageDirectory().canRead());
+        if (!TermuxInstaller.installRobotixShell(context)) return base;
+        List<String> args = new ArrayList<>(Arrays.asList(base));
+        int containerIndex = args.size() - 1;
+        String home = TermuxConstants.TERMUX_HOME_DIR_PATH;
+        args.addAll(containerIndex, Arrays.asList("--env", "ROBOTIX_PLUGINS=" + home + "/.zsh/plugins",
+            "--env", "ROBOTIX_SUGGESTIONS=" + (com.betermux.features.BeTermuxSettings.isZshPluginsEnabled(context) ? "1" : "0")));
+        Collections.addAll(args, "--", "/bin/sh", home + "/.termux/robotix-v1/start");
+        return args.toArray(new String[0]);
     }
 
     static String[] loginArguments(boolean sharedStorage) {

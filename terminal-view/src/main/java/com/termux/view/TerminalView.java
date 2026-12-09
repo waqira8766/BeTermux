@@ -1097,26 +1097,50 @@ public final class TerminalView extends View {
     }
 
     private final android.util.LruCache<TerminalEmulator.InlineImage, android.graphics.Bitmap> mInlineBitmaps =
-        new android.util.LruCache<>(4);
+        new android.util.LruCache<>(8);
+    private static final java.util.concurrent.ExecutorService INLINE_DECODER =
+        java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "terminal-image-decoder"));
+    private final java.util.Set<TerminalEmulator.InlineImage> mInvalidInlineImages = new java.util.HashSet<>();
+    private boolean mInlineDecodePending;
     private final android.graphics.RectF mInlineImageBounds = new android.graphics.RectF();
     private final android.graphics.Paint mInlineImagePaint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
 
     private void drawInlineImages(Canvas canvas) {
         if (mEmulator.isAlternateBufferActive()) return;
-        for (TerminalEmulator.InlineImage item : mEmulator.getInlineImages()) {
+        java.util.Collection<TerminalEmulator.InlineImage> images = mEmulator.getInlineImages();
+        mInvalidInlineImages.retainAll(images);
+        if (images.isEmpty()) {
+            mInlineBitmaps.evictAll();
+            return;
+        }
+        for (TerminalEmulator.InlineImage item : images) {
             long row = item.row - mEmulator.getTotalTranscriptRows() - mTopRow;
             if (row + item.lines <= 0 || row >= mEmulator.mRows) continue;
             android.graphics.Bitmap bitmap = mInlineBitmaps.get(item);
             if (bitmap == null) {
-                bitmap = decodeInlineImage(item.base64);
-                if (bitmap == null) continue;
-                mInlineBitmaps.put(item, bitmap);
+                if (!mInlineDecodePending && !mInvalidInlineImages.contains(item)) {
+                    mInlineDecodePending = true;
+                    INLINE_DECODER.execute(() -> {
+                        android.graphics.Bitmap decoded = decodeInlineImage(item.base64);
+                        post(() -> {
+                            mInlineDecodePending = false;
+                            if (mEmulator != null && mEmulator.getInlineImages().contains(item)) {
+                                if (decoded == null) mInvalidInlineImages.add(item);
+                                else mInlineBitmaps.put(item, decoded);
+                            }
+                            invalidate();
+                        });
+                    });
+                }
+                continue;
             }
             float availableHeight = item.lines * mRenderer.mFontLineSpacing;
-            float scale = Math.min(1f, Math.min(getWidth() / (float) bitmap.getWidth(), availableHeight / bitmap.getHeight()));
+            float width = item.columns * mRenderer.mFontWidth;
+            float scale = Math.min(width / bitmap.getWidth(), availableHeight / bitmap.getHeight());
+            float left = item.column * mRenderer.mFontWidth;
             float top = row * mRenderer.mFontLineSpacing + mRenderer.mFontLineSpacingAndAscent
                 - mRenderer.mFontLineSpacing;
-            mInlineImageBounds.set(0, top, bitmap.getWidth() * scale, top + bitmap.getHeight() * scale);
+            mInlineImageBounds.set(left, top, left + bitmap.getWidth() * scale, top + bitmap.getHeight() * scale);
             canvas.drawBitmap(bitmap, null, mInlineImageBounds, mInlineImagePaint);
         }
     }
@@ -1131,7 +1155,7 @@ public final class TerminalView extends View {
             if (options.outWidth <= 0 || options.outHeight <= 0 || size > 4096) return null;
             options.inJustDecodeBounds = false;
             options.inSampleSize = 1;
-            while (size / options.inSampleSize > 256) options.inSampleSize *= 2;
+            while (size / options.inSampleSize > 512) options.inSampleSize *= 2;
             return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
         } catch (IllegalArgumentException ignored) {
             return null;

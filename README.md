@@ -118,3 +118,14 @@ Built APKs are written to `app/build/outputs/apk/release/`.
 BeTermux is forked from the [**Termux**](https://github.com/termux/termux-app) open source project by Fredrik Fornwall, Henrik Grimler & the Termux community. All credit for the terminal engine and Linux environment belongs upstream.
 
 Licensed under the **GNU GPLv3**. See [LICENSE.md](LICENSE.md).
+
+### Robotix interactive shell
+
+App-created Debian sessions use Zsh once it is installed. Fresh provisioning includes Zsh and Chafa. If you upgraded a Debian installation from an earlier Robotix build, run `robotix_enable_zsh` in its Bash session to install both through Debian APT. The guest continues to source your existing Zsh or Bash configuration. Native Termux loads Robotix from BeTermux-generated Zsh configurations. To opt in from a custom native Zsh configuration, source `~/.termux/robotix-v1/shell.zsh` after setting `ROBOTIX_DIR=$HOME/.termux/robotix-v1` and `ROBOTIX_PLUGINS=$HOME/.zsh/plugins`.
+
+- Press **Right** at the end of the line to accept a history suggestion. Press **Tab** for completion and possible spelling corrections, and **Ctrl+R** to search history. These keys also work from Extra Keys when present in your toolbar. Press **Enter** separately to run the resulting command.
+- `robotix_status` refreshes the device snapshot. `robotix_spin` replays the short ASCII animation. Set `ROBOTIX_MOTION=0` in your Zsh configuration to skip startup motion.
+- Run `img "render.png"` to draw a preview in the terminal. PNG, JPEG and WebP are supported by Android's decoder. Larger images are downsampled with ImageMagick before transfer. Use `ROBOTIX_IMAGE_MODE=symbols img "render.png"` with Chafa when using a terminal without supported graphics.
+- Native rendering supports the Kitty direct-data display path for encoded images, bounded chunked transfers, placement and deletion. The terminal also retains its existing OSC 1337 support. Graphics stay with scrollback on ordinary scrolling. Column reflow clears image placements. Raw-pixel Kitty formats, shared memory, host file transfers and animation frames are outside the implemented subset.
+
+The app reuses its bundled zsh-autosuggestions (MIT) and zsh-syntax-highlighting (BSD-3-Clause). Their license notices are included in `app/src/main/assets/licenses`. Zsh and Chafa come from the distribution package manager.

@@ -191,14 +191,25 @@ public final class TerminalEmulator {
     private final java.util.Collection<InlineImage> mInlineImageView =
         java.util.Collections.unmodifiableCollection(mInlineImages);
 
+    private static final int MAX_KITTY_CHUNK = 8192;
+    private static final int MAX_KITTY_DATA = 950000;
+    private final StringBuilder mApc = new StringBuilder();
+    private boolean mApcOverflow;
+    private StringBuilder mKittyData;
+    private int mKittyRows, mKittyColumns, mKittyId, mKittyQuiet;
+
     public static final class InlineImage {
         public final long row;
-        public final int lines;
+        public final int lines, column, columns;
+        final int id;
         public final String base64;
 
-        InlineImage(long row, int lines, String base64) {
+        InlineImage(long row, int lines, int column, int columns, int id, String base64) {
             this.row = row;
             this.lines = lines;
+            this.column = column;
+            this.columns = columns;
+            this.id = id;
             this.base64 = base64;
         }
     }
@@ -442,7 +453,11 @@ public final class TerminalEmulator {
             throw new IllegalArgumentException("rows=" + rows + ", columns=" + columns);
         }
 
-        mInlineImages.clear(); // Images use absolute rows from before reflow.
+        if (mColumns != columns) {
+            // Image rectangles cannot follow text reflow across a column change.
+            mInlineImages.clear();
+            mKittyData = null;
+        }
         if (mRows != rows) {
             mRows = rows;
             mTopMargin = 0;
@@ -1102,22 +1117,115 @@ public final class TerminalEmulator {
     private void doApc(int b) {
         if (b == 27) {
             continueSequence(ESC_APC_ESCAPE);
+        } else if (!mApcOverflow) {
+            if (b < 32 || b > 126 || mApc.length() >= MAX_KITTY_CHUNK
+                    || (mApc.length() == 0 && b != 'G')) mApcOverflow = true;
+            else mApc.append((char) b);
         }
-        // Eat APC sequences silently for now.
     }
 
-    /**
-     * When in {@link #ESC_APC} (APC, Application Program Command) sequence.
-     */
     private void doApcEscape(int b) {
         if (b == '\\') {
-            // A String Terminator (ST), ending the APC escape sequence.
+            if (!mApcOverflow && mApc.length() > 1) handleKitty(mApc.toString());
+            else mKittyData = null;
             finishSequence();
         } else {
-            // The Escape character was not the start of a String Terminator (ST),
-            // but instead just data inside of the APC escape sequence.
+            mApcOverflow = true;
             continueSequence(ESC_APC);
         }
+    }
+
+    /** Kitty graphics direct-data subset. No host files, shared memory or decompression. */
+    private void handleKitty(String sequence) {
+        int split = sequence.indexOf(';');
+        String header = split < 0 ? sequence.substring(1) : sequence.substring(1, split);
+        String data = split < 0 ? "" : sequence.substring(split + 1);
+        java.util.Map<String, String> keys = new java.util.HashMap<>();
+        for (String field : header.split(",")) {
+            int eq = field.indexOf('=');
+            if (eq == 1) keys.put(field.substring(0, 1), field.substring(2));
+        }
+        String action = keys.get("a");
+        int quiet = graphicsNumber(keys, "q", 0);
+        int id = graphicsNumber(keys, "i", 0);
+        if ("d".equals(action)) {
+            mKittyData = null;
+            String selector = keys.get("d");
+            if (isAlternateBufferActive()) return;
+            if (("i".equals(selector) || "I".equals(selector)) && id > 0) {
+                mInlineImages.removeIf(image -> image.id == id);
+            } else if (selector == null || "a".equalsIgnoreCase(selector)) {
+                mInlineImages.removeIf(image -> image.row + image.lines > getTotalTranscriptRows());
+            }
+            return;
+        }
+        boolean more = "1".equals(keys.get("m"));
+        if (action != null) mKittyData = null;
+        if (mKittyData == null) {
+            if (!"T".equals(action) && !"q".equals(action)) return;
+            boolean direct = keys.get("t") == null || "d".equals(keys.get("t"));
+            if (!direct || !"100".equals(keys.get("f")) || keys.containsKey("o")) {
+                kittyReply(id, quiet, "ENOTSUP:direct encoded images only");
+                return;
+            }
+            if ("q".equals(action)) {
+                kittyReply(id, quiet, "OK");
+                return;
+            }
+            mKittyData = new StringBuilder();
+            mKittyRows = graphicsNumber(keys, "r", 8);
+            mKittyColumns = graphicsNumber(keys, "c", mColumns);
+            mKittyId = id;
+            mKittyQuiet = quiet;
+        }
+        if (!isBase64Payload(data, !more) || mKittyData.length() + data.length() > MAX_KITTY_DATA) {
+            kittyReply(mKittyId, mKittyQuiet, "EINVAL:invalid or oversized payload");
+            mKittyData = null;
+            return;
+        }
+        mKittyData.append(data);
+        if (!more) {
+            String image = mKittyData.toString();
+            mKittyData = null;
+            if (image.length() % 4 != 0 || !imageAreaAvailable()) {
+                kittyReply(mKittyId, mKittyQuiet, "EINVAL:cannot place image");
+                return;
+            }
+            if (mKittyId > 0) mInlineImages.removeIf(item -> item.id == mKittyId);
+            placeInlineImage(image, mKittyRows, mKittyColumns, mKittyId);
+            kittyReply(mKittyId, mKittyQuiet, "OK");
+        }
+    }
+
+    private static int graphicsNumber(java.util.Map<String, String> keys, String key, int fallback) {
+        String value = keys.get(key);
+        if (value == null) return fallback;
+        try {
+            return Math.max(0, Integer.parseInt(value));
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private void kittyReply(int id, int quiet, String status) {
+        if (id > 0 && quiet < ("OK".equals(status) ? 1 : 2)) {
+            mSession.write("\033_Gi=" + id + ";" + status + "\033\\");
+        }
+    }
+
+    private static boolean isBase64Payload(String data, boolean allowPadding) {
+        if (data.isEmpty()) return false;
+        int padding = 0;
+        for (int i = 0; i < data.length(); i++) {
+            char c = data.charAt(i);
+            if (c == '=' && allowPadding && i >= data.length() - 2) {
+                if (i == 0 || ++padding > 2) return false;
+            } else if (padding != 0 || !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                    || (c >= '0' && c <= '9') || c == '+' || c == '/')) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private int nextTabStop(int numTabs) {
@@ -1549,6 +1657,8 @@ public final class TerminalEmulator {
                 setDecsetinternalBit(DECSET_BIT_APPLICATION_KEYPAD, false);
                 break;
             case '_': // APC - Application Program Command.
+                mApc.setLength(0);
+                mApcOverflow = false;
                 continueSequence(ESC_APC);
                 break;
             default:
@@ -1660,6 +1770,7 @@ public final class TerminalEmulator {
                         break;
                     case 3: // Delete all lines saved in the scrollback buffer (xterm etc)
                         mMainBuffer.clearTranscript();
+                        mInlineImages.removeIf(image -> image.row < getTotalTranscriptRows());
                         break;
                     default:
                         unknownSequence(b);
@@ -2239,9 +2350,7 @@ public final class TerminalEmulator {
     }
 
     private void handleInlineImage(String parameter) {
-        if (isAlternateBufferActive() || mTopMargin != 0 || mBottomMargin != mRows
-                || mLeftMargin != 0 || mRightMargin != mColumns || mCursorCol != 0
-                || !parameter.startsWith("File=")) return;
+        if (!imageAreaAvailable() || mCursorCol != 0 || !parameter.startsWith("File=")) return;
         int colon = parameter.indexOf(':');
         if (colon < 0 || colon == parameter.length() - 1) return;
         int lines = 4;
@@ -2257,19 +2366,26 @@ public final class TerminalEmulator {
             }
         }
         String data = parameter.substring(colon + 1);
-        if (!inline || !data.matches("[A-Za-z0-9+/]+={0,2}")) return;
+        if (inline && isBase64Payload(data, true)) placeInlineImage(data, lines, mColumns, 0);
+    }
+
+    private boolean imageAreaAvailable() {
+        return !isAlternateBufferActive() && mTopMargin == 0 && mBottomMargin == mRows
+            && mLeftMargin == 0 && mRightMargin == mColumns;
+    }
+
+    private void placeInlineImage(String data, int requestedRows, int requestedColumns, int id) {
+        int lines = Math.max(1, Math.min(Math.min(24, mRows - 1), requestedRows));
+        int column = mCursorCol;
+        int columns = Math.max(1, Math.min(mColumns - column, requestedColumns));
         long startRow = getTotalTranscriptRows() + mCursorRow;
         for (int i = 0; i < lines; i++) {
-            blockClear(0, mCursorRow, mColumns);
+            blockClear(column, mCursorRow, columns);
             doLinefeed();
         }
-        while (!mInlineImages.isEmpty() && mInlineImages.peekFirst().row < getOldestRetainedAbsoluteRow()) {
-            mInlineImages.removeFirst();
-        }
-        long endRow = startRow + lines;
-        mInlineImages.removeIf(existing -> existing.row < endRow && existing.row + existing.lines > startRow);
+        mInlineImages.removeIf(existing -> existing.row + existing.lines <= getOldestRetainedAbsoluteRow());
         if (mInlineImages.size() == 8) mInlineImages.removeFirst();
-        mInlineImages.addLast(new InlineImage(startRow, lines, data));
+        mInlineImages.addLast(new InlineImage(startRow, lines, column, columns, id, data));
     }
 
     private void handleOsc133(String param) {
@@ -2343,6 +2459,11 @@ public final class TerminalEmulator {
     }
 
     private void blockClear(int sx, int sy, int w, int h) {
+        if (w > 0 && h > 0 && !isAlternateBufferActive() && !mInlineImages.isEmpty()) {
+            long from = getTotalTranscriptRows() + sy;
+            mInlineImages.removeIf(image -> image.row < from + h && image.row + image.lines > from
+                && image.column < sx + w && image.column + image.columns > sx);
+        }
         mScreen.blockSet(sx, sy, w, h, ' ', getStyle());
     }
 
@@ -2720,6 +2841,7 @@ public final class TerminalEmulator {
     /** Reset terminal state so user can interact with it regardless of present state. */
     public void reset() {
         mInlineImages.clear();
+        mKittyData = null;
         setCursorStyle();
         mArgIndex = 0;
         mContinueSequence = false;
