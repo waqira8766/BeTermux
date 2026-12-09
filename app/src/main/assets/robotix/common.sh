@@ -1,29 +1,58 @@
-# Both Debian and native Termux use the same ANSI character-cell renderer.
-robotix_render() (
-    [ -t 1 ] || return 0
-    [ -r "$ROBOTIX_DIR/workstation.awk" ] && [ -r "$ROBOTIX_DIR/rotor.frames" ] || return 0
-    local robotix_size robotix_rows robotix_cols robotix_disk robotix_os robotix_release robotix_machine robotix_kernel robotix_cores
-    robotix_size=$(stty size 2>/dev/null) || robotix_size=
-    robotix_rows=${robotix_size%% *}
-    robotix_cols=${robotix_size#* }
-    [ "${robotix_rows:-0}" -gt 0 ] 2>/dev/null || robotix_rows=${LINES:-24}
-    [ "${robotix_cols:-0}" -gt 0 ] 2>/dev/null || robotix_cols=${COLUMNS:-80}
-    robotix_disk=$(LC_ALL=C df -Pk "$HOME" 2>/dev/null) || robotix_disk=
-    robotix_os=Android
-    if [ -r /etc/os-release ]; then
-        robotix_os=$(. /etc/os-release; printf '%s' "${PRETTY_NAME:-Linux}")
-    elif command -v getprop >/dev/null 2>&1; then
-        robotix_release=$(getprop ro.build.version.release 2>/dev/null)
-        robotix_os="Android${robotix_release:+ $robotix_release}"
+# The original installation path is kept so upgrades preserve existing profiles.
+raquaza() (
+    local mode="${1:-dashboard}" size rows cols disk os host started=${RAQUAZA_STARTED:-0}
+    case "$mode" in
+        help|-h|--help)
+            printf '%s\n' 'raquaza [specs|live|cpu|gpu|ram|help]' \
+                '  raquaza       Show the startup dashboard' \
+                '  specs         Show full host and development information' \
+                '  live          Refresh CPU, memory and disk until Ctrl+C' \
+                '  cpu|gpu|ram   Show diagnostics for one resource' \
+                '  img <path>    Display an image in the terminal'
+            return ;;
+        dashboard|specs|live|cpu|gpu|ram) ;;
+        *) printf 'Unknown command: %s. Run raquaza help.\n' "$mode" >&2; return 2 ;;
+    esac
+    host="${RAQUAZA_HOST_FILE:-$HOME/.termux/raquaza-host.tsv}"
+    if [ ! -r "$host" ] && [ -r /mnt/termux/.termux/raquaza-host.tsv ]; then
+        host=/mnt/termux/.termux/raquaza-host.tsv
     fi
-    robotix_machine=$(uname -m 2>/dev/null) || robotix_machine=
-    robotix_kernel=$(uname -r 2>/dev/null) || robotix_kernel=
-    robotix_cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || robotix_cores=
-    LC_ALL=C awk -v cols="$robotix_cols" -v lines="$robotix_rows" -v motion="$1" \
-        -v os="$robotix_os" -v kernel="$robotix_kernel" -v arch="$robotix_machine" \
-        -v cores="$robotix_cores" -v disk="$robotix_disk" -v simple="${NO_COLOR+x}" \
-        -f "$ROBOTIX_DIR/workstation.awk" "$ROBOTIX_DIR/rotor.frames"
+    size=$(stty size 2>/dev/null) || size="24 80"
+    rows=${size%% *}
+    cols=${size#* }
+    [ "${cols:-0}" -gt 0 ] 2>/dev/null || cols=80
+    disk=$(df -Pk "$HOME" 2>/dev/null) || disk=
+    os=Android
+    [ ! -r /etc/os-release ] || os=$(. /etc/os-release; printf '%s' "${PRETTY_NAME:-Linux}")
+    if [ "$mode" = live ] && [ ! -t 1 ]; then
+        printf 'raquaza live requires an interactive terminal.\n' >&2
+        return 2
+    fi
+    if [ "$mode" = live ]; then
+        trap 'printf "\033[0m\n"; exit 130' INT
+        trap 'printf "\033[0m\n"; exit 143' TERM
+    fi
+    LC_ALL=C awk -v mode="$mode" -v columns="$cols" -v rows="$rows" -v disk="$disk" \
+        -v os="$os" -v host="$host" -v assets="$ROBOTIX_DIR" -v started="$started" \
+        -v shell="${ZSH_VERSION:+Zsh $ZSH_VERSION}${BASH_VERSION:+Bash $BASH_VERSION}" \
+        -v guest="${PROOT_TMP_DIR:-}${RAQUAZA_GUEST:-}" -v mono="${NO_COLOR+x}" \
+        -f "$ROBOTIX_DIR/diagnostics.awk"
+    [ "$mode" = specs ] || return
+    printf '\nDEVELOPMENT\n'
+    for tool in python3 node npm git rustc gcc clang ffmpeg convert; do
+        if command -v "$tool" >/dev/null 2>&1; then
+            printf '  %-12s %s\n' "$tool" "$("$tool" --version 2>/dev/null | head -n 1)"
+        else
+            printf '  %-12s N/A\n' "$tool"
+        fi
+    done
+    if command -v dpkg-query >/dev/null 2>&1; then
+        printf '  %-12s %s\n' 'Packages' "$(dpkg-query -W -f='${db:Status-Abbrev}\n' 2>/dev/null | awk '/^ii / {n++} END {print n+0}')"
+    fi
+    if [ -n "${RAQUAZA_GUEST:-}" ]; then
+        printf '  %-12s %s\n' 'Guest usage' "$(du -shx --exclude=/mnt --exclude=/sdcard --exclude=/storage --exclude=/data --exclude=/dev --exclude=/proc --exclude=/sys / 2>/dev/null | awk 'NR==1{print $1}')"
+    fi
 )
-
-robotix_status() { robotix_render 0; }
-robotix_spin() { robotix_render "${ROBOTIX_MOTION:-1}"; }
+: "${RAQUAZA_STARTED:=$(date +%s)}"
+# Compatibility with existing shell shortcuts and documentation.
+robotix_status() { raquaza "$@"; }

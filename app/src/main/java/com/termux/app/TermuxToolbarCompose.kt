@@ -79,6 +79,7 @@ internal fun TerminalToolbar(
             )
             Spacer(Modifier.weight(1f))
         }
+        RaquazaMonitorAction()
         ToolbarAction(
             icon = R.drawable.ic_keyboard,
             description = stringResource(R.string.toolbar_extra_keys),

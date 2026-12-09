@@ -9,6 +9,11 @@ robotix_prompt_context() {
     if [ -n "${VIRTUAL_ENV:-}" ]; then
         robotix_prompt_env="   ${VIRTUAL_ENV##*/}"
     fi
+    if [ -z "$robotix_prompt_env" ]; then
+        if [ -f Cargo.toml ]; then robotix_prompt_env="  Rust"
+        elif [ -f package.json ]; then robotix_prompt_env="  Node"
+        fi
+    fi
     if command -v git >/dev/null 2>&1; then
         details=$(LC_ALL=C GIT_OPTIONAL_LOCKS=0 git -c core.quotePath=true status \
             --porcelain=v1 --branch --untracked-files=normal 2>/dev/null) || return 0
@@ -41,8 +46,4 @@ GIT_STATUS
             [ -z "$prefix" ] || robotix_prompt_git="$robotix_prompt_git $prefix"
         fi
     fi
-}
-
-robotix_prompt_signal() {
-    [ ! -t 1 ] || printf '\033]777;robotix-%s\033\\' "$1"
 }

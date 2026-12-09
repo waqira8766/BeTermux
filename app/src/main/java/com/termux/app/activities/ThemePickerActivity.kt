@@ -387,7 +387,7 @@ private fun ThemePickerScreen(onBack: () -> Unit) {
             }
         }
             WarpTopBar(
-                title = "Robotix Appearance",
+                title = "RAQUAZA Appearance",
                 onBack = onBack,
                 modifier = Modifier.align(Alignment.TopCenter),
                 actions = {

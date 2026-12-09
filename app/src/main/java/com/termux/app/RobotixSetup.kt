@@ -58,7 +58,7 @@ internal object RobotixSetup {
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(painterResource(R.drawable.ic_robotix_terminal), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Robotix Terminal", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
+                    Text("RAQUAZA Terminal", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
                 }
                 HorizontalDivider(color = palette.borderSubtle)
                 Text("Debian 13 · ARM64", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)

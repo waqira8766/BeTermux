@@ -592,19 +592,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         // Activity lifecycle — releasing it on every foreground transition is what made it flap.
     }
 
-    private boolean mRobotixForeground;
-
-    private void setRobotixForeground(boolean foreground) {
-        mRobotixForeground = foreground;
-        if (mTerminalView != null) mTerminalView.setRobotixForeground(foreground);
-        TerminalView companion = getCompanionTerminalView();
-        if (companion != null) companion.setRobotixForeground(foreground);
-    }
-
     @Override
     public void onResume() {
         super.onResume();
-        setRobotixForeground(true);
         if (mLocalPreviewDock != null && !isOverlayTabActive()) mLocalPreviewDock.setPreviewVisible(true);
 
         Logger.logVerbose(LOG_TAG, "onResume");
@@ -771,7 +761,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     @Override
     protected void onPause() {
-        setRobotixForeground(false);
         super.onPause();
         if (mLocalPreviewDock != null) mLocalPreviewDock.setPreviewVisible(false);
         mRestoreImeOnFocusRegain = false;
@@ -1982,7 +1971,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             return;
         }
         companion = new TerminalView(this, null);
-        companion.setRobotixForeground(mRobotixForeground);
         companion.setTerminalViewClient(mTermuxTerminalViewClient);
         companion.copyAppearanceFrom(mTerminalView);
         companion.setFocusableInTouchMode(true);

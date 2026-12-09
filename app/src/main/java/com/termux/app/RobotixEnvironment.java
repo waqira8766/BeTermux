@@ -43,7 +43,7 @@ public final class RobotixEnvironment {
     private static final File ROOT = new File(PREFIX, "var/lib/proot-distro/containers/" + CONTAINER);
     public static final String EXECUTABLE = PREFIX + "/bin/proot-distro";
     static final String[] PACKAGES = ("ca-certificates openssl bash-completion git curl wget openssh-client rsync zip unzip "
-        + "xz-utils zstd bzip2 p7zip-full zsh chafa python3 python3-pip python3-venv nodejs npm rustc cargo gcc g++ make cmake "
+        + "xz-utils zstd bzip2 p7zip-full zsh chafa fzf python3 python3-pip python3-venv nodejs npm rustc cargo gcc g++ make cmake "
         + "pkg-config ffmpeg imagemagick poppler-utils fonts-dejavu-core fonts-liberation fonts-noto-core fontconfig "
         + "libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 libcups2t64 libdrm2 libgbm1 "
         + "libglib2.0-0t64 libasound2t64 libx11-6 libx11-xcb1 libxcb1 libxcomposite1 libxdamage1 libxext6 "
@@ -143,7 +143,7 @@ public final class RobotixEnvironment {
                 "--architecture", "linux/arm64", IMAGE);
         }
         if (!manifest.isFile() || !readManifest(manifest).contains(IMAGE)) {
-            throw new IOException("The existing Robotix container does not match the pinned Debian image.");
+            throw new IOException("The existing Debian container does not match the pinned Debian image.");
         }
         guest(context, Stage.ROOTFS, ". /etc/os-release; test \"$VERSION_CODENAME\" = trixie; test \"$(dpkg --print-architecture)\" = arm64");
         guest(context, Stage.PACKAGES, "export DEBIAN_FRONTEND=noninteractive; "

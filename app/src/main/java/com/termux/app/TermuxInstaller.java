@@ -439,10 +439,10 @@ public final class TermuxInstaller {
 
     static synchronized boolean installRobotixShell(Context context) {
         File directory = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".termux/robotix-v1");
-        File marker = new File(directory, "workstation-v3-installed");
+        File marker = new File(directory, "raquaza-v1-installed");
         if (marker.isFile()) return true;
         if (!directory.isDirectory() && !directory.mkdirs()) return false;
-        for (String script : new String[]{"start", "zshrc", "bashrc", "shell.zsh", "prompt.sh", "common.sh", "workstation.awk", "rotor.frames", "image.sh"}) {
+        for (String script : new String[]{"start", "zshrc", "bashrc", "shell.zsh", "prompt.sh", "common.sh", "diagnostics.awk", "dragon-small.ansi", "dragon-wide.ansi", "image.sh"}) {
             File target = new File(directory, script.equals("zshrc") ? ".zshrc" : script);
             android.util.AtomicFile atomic = new android.util.AtomicFile(target);
             FileOutputStream out = null;

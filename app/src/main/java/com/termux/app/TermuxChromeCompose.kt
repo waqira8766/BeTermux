@@ -324,31 +324,35 @@ internal fun TermuxStatusLine(
                 )
                 Row(
                     modifier = Modifier
-                        .widthIn(max = actionMaxWidth)
-                        .horizontalScroll(rememberScrollState()),
+                        .widthIn(max = actionMaxWidth),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TerminalToolbar(
-                        compact = true,
-                        filesOpen = filesOpen,
-                        rightDrawerEnabled = rightDrawerEnabled,
-                        onDrawer = callbacks::onOpenWorkspaceDrawer,
-                        onToggleRightDrawer = callbacks::onToggleRightDrawer,
-                        onOpenProjectDir = callbacks::onOpenProjectDirectory,
-                        onOpenFileManager = callbacks::onOpenFileManager,
-                        onLocalhost = callbacks::onOpenLocalhost,
-                        onKeys = callbacks::onToggleExtraKeys,
-                        onQuickCommands = callbacks::onQuickCommands,
-                        onNewBrowserTab = callbacks::onNewBrowserTab,
-                        onPackageManager = callbacks::onOpenPackageManager,
-                        onClearTerminal = callbacks::onClearTerminal,
-                        onTerminalSplit = callbacks::onTerminalSplit,
-                        onAttachFiles = callbacks::onAttachFiles,
-                        onSpeechToText = callbacks::onSpeechToText,
-                        onToggleAutocorrect = callbacks::onToggleAutocorrect,
-                        onTipsAndShortcuts = callbacks::onTipsAndShortcuts,
-                        onSettings = callbacks::onOpenSettings,
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TerminalToolbar(
+                            compact = true,
+                            filesOpen = filesOpen,
+                            rightDrawerEnabled = rightDrawerEnabled,
+                            onDrawer = callbacks::onOpenWorkspaceDrawer,
+                            onToggleRightDrawer = callbacks::onToggleRightDrawer,
+                            onOpenProjectDir = callbacks::onOpenProjectDirectory,
+                            onOpenFileManager = callbacks::onOpenFileManager,
+                            onLocalhost = callbacks::onOpenLocalhost,
+                            onKeys = callbacks::onToggleExtraKeys,
+                            onQuickCommands = callbacks::onQuickCommands,
+                            onNewBrowserTab = callbacks::onNewBrowserTab,
+                            onPackageManager = callbacks::onOpenPackageManager,
+                            onClearTerminal = callbacks::onClearTerminal,
+                            onTerminalSplit = callbacks::onTerminalSplit,
+                            onAttachFiles = callbacks::onAttachFiles,
+                            onSpeechToText = callbacks::onSpeechToText,
+                            onToggleAutocorrect = callbacks::onToggleAutocorrect,
+                            onTipsAndShortcuts = callbacks::onTipsAndShortcuts,
+                            onSettings = callbacks::onOpenSettings,
+                        )
+                    }
                     if (showDeckButton) {
                         IconButton(
                             onClick = callbacks::onReopenDeck,

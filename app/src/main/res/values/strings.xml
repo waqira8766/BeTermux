@@ -13,7 +13,7 @@
 
 <resources>
 
-    <string name="application_name">Robotix Terminal</string>
+    <string name="application_name">RAQUAZA Terminal</string>
     <string name="shared_user_label">&TERMUX_APP_NAME; user</string>
 
 

@@ -180,10 +180,7 @@ public final class TerminalSession extends TerminalOutput {
     @Override
     public void write(byte[] data, int offset, int count) {
         if (mInputGated) return;
-        if (mShellPid > 0 && count > 0) {
-            if (mEmulator != null) mEmulator.pauseRobotixRotor();
-            mTerminalToProcessIOQueue.write(data, offset, count);
-        }
+        if (mShellPid > 0) mTerminalToProcessIOQueue.write(data, offset, count);
     }
 
     /** Gate or un-gate incoming PTY input at the session boundary (D3). */

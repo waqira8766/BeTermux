@@ -28,12 +28,12 @@ BeTermux is a customized terminal emulator for Android with a modern Warp-inspir
 
 ## Features
 
-### Robotix Terminal
+### RAQUAZA Terminal
 
 - On ARM64 Android 7 or later, a fresh install prepares the native Termux bootstrap and then provisions a persistent Debian 13 Trixie environment. Keep the app open during the first setup and allow at least 3 GB of free internal storage. Setup requires an internet connection.
 - Setup verifies a pinned Debian image and installs the ARM64 development packages using Debian APT. It includes Git, Python and UV, Node.js and npm, Rust, C/C++ tools, FFmpeg, ImageMagick, Poppler, fonts, and browser libraries. A browser binary, desktop environment, and AI tools are left to the user.
 - Use **+ → Native Termux** for the native shell. **+ → Debian terminal** opens Debian or retries its setup. Inside Debian, the Termux home is available at `/mnt/termux`, and Android shared storage is available at `/sdcard` when Android grants access. Debian's `/root` persists between sessions.
-- **Robotix Appearance** includes live wallpaper framing, image opacity, terminal transparency, dimming, Android 12+ blur, font import and sizing, cursor shape, color schemes, and accent settings.
+- **RAQUAZA Appearance** includes live wallpaper framing, image opacity, terminal transparency, dimming, Android 12+ blur, font import and sizing, cursor shape, color schemes, and accent settings.
 
 ### Development workspace
 
@@ -119,12 +119,13 @@ BeTermux is forked from the [**Termux**](https://github.com/termux/termux-app) o
 
 Licensed under the **GNU GPLv3**. See [LICENSE.md](LICENSE.md).
 
-### Robotix interactive shell
+### RAQUAZA interactive shell
 
-App-created Debian sessions use Zsh once it is installed. Fresh provisioning includes Zsh and Chafa. If you upgraded a Debian installation from an earlier Robotix build, run `robotix_enable_zsh` in its Bash session to install both through Debian APT. The guest continues to source your existing Zsh or Bash configuration. Native Termux loads Robotix from BeTermux-generated Zsh configurations. To opt in from a custom native Zsh configuration, source `~/.termux/robotix-v1/shell.zsh` after setting `ROBOTIX_DIR=$HOME/.termux/robotix-v1` and `ROBOTIX_PLUGINS=$HOME/.zsh/plugins`.
+App-created Debian sessions use Zsh once it is installed. Fresh provisioning includes Zsh, Chafa and fzf. If you upgraded a Debian installation from an earlier Robotix build, run `robotix_enable_zsh` in its Bash session to install them through Debian APT. The guest continues to source your existing Zsh or Bash configuration. Native Termux loads RAQUAZA from BeTermux-generated Zsh configurations. To opt in from a custom native Zsh configuration, source `~/.termux/robotix-v1/shell.zsh` after setting `ROBOTIX_DIR=$HOME/.termux/robotix-v1` and `ROBOTIX_PLUGINS=$HOME/.zsh/plugins`.
 
-- Press **Right** at the end of the line or **Ctrl+F** to accept a history suggestion. Press **Tab** for completion, **Shift+Tab** to move backward through choices, **Ctrl+X** then **c** for spelling correction, and **Ctrl+R** to search history. These keys also work from Extra Keys when present in your toolbar. Press **Enter** separately to run the resulting command.
-- The startup workstation prints the block wordmark, perspective rotor, resource gauges and live Linux system profile using ANSI character cells. The rotor loops in the focused pane while the prompt is idle. Typing holds the last frame, and the next prompt resumes it. Backgrounding the app or enabling Android Battery Saver suspends the animation. Set `ROBOTIX_MOTION=0` for a static startup. Use `robotix_status` to refresh readings or `robotix_spin` to restore the animated panel after scrolling or resizing. Android may restrict access to CPU utilization. The workstation then uses a readable load average or marks the measurement unavailable.
+- Press **Right** at the end of the line or **Ctrl+F** to accept a history suggestion. Press **Tab** for completion, **Shift+Tab** to move backward through choices, **Ctrl+X** then **c** for spelling correction, and **Ctrl+R** for fuzzy history search when fzf is installed, with Zsh’s incremental search as the fallback. These keys also work from Extra Keys when present in your toolbar. Press **Enter** separately to run the resulting command.
+- Run `raquaza` for the static ANSI startup dashboard, `raquaza specs` for the full host snapshot and tool versions, or `raquaza cpu`, `gpu`, `ram`, `live` and `help` for focused views. Open **Performance monitor** beside the keyboard icon for live Android-host metrics and the optional toolbar readout.
+- Artwork is a recolored terminal-character conversion of Nyo's public-domain [Green Chinese dragon](https://commons.wikimedia.org/wiki/File:Green_Chinese_dragon.PNG). The converted asset preserves transparent cells and is cached in two sizes.
 - The one-line prompt shows directory, Git branch and worktree state, command success or exit code, elapsed time in Zsh, and the active Python environment when present. The packaged [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts/tree/v3.4.0/patched-fonts/NerdFontsSymbolsOnly) icon subset draws just the prompt symbols in the terminal canvas.
 - Run `img "render.png"` to draw a preview in the terminal. PNG, JPEG and WebP are supported by Android's decoder. Larger images are downsampled with ImageMagick before transfer. Use `ROBOTIX_IMAGE_MODE=symbols img "render.png"` with Chafa when using a terminal without supported graphics.
 - Native rendering supports the Kitty direct-data display path for encoded images, bounded chunked transfers, transmit-by-ID followed by placement, and deletion. The terminal also retains its existing OSC 1337 support. Graphics stay with scrollback on ordinary scrolling. Column reflow clears image placements. Raw-pixel Kitty formats, shared memory, host file transfers and animation frames are outside the implemented subset.

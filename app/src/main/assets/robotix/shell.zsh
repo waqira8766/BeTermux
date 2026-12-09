@@ -26,7 +26,6 @@ source "$ROBOTIX_DIR/prompt.sh"
 robotix_started=-1
 robotix_preexec() {
     robotix_started=$SECONDS
-    robotix_prompt_signal busy
 }
 robotix_precmd() {
     local result=$? elapsed=0
@@ -39,7 +38,6 @@ robotix_precmd() {
     local status_color=green
     (( result == 0 )) || status_color=red
     PROMPT='%F{cyan} %2~%f%F{blue}${robotix_prompt_git}%f%F{yellow}${robotix_prompt_env}%f  %F{'${status_color}'}${robotix_prompt_result}%f%F{yellow}${robotix_prompt_time}%f  ❯ '
-    robotix_prompt_signal idle
 }
 add-zsh-hook preexec robotix_preexec
 add-zsh-hook precmd robotix_precmd
@@ -60,4 +58,16 @@ fi
 if (( $+widgets[autosuggest-accept] )); then
     bindkey '^F' autosuggest-accept
 fi
-robotix_spin
+raquaza
+# Fuzzy history only changes the editable buffer. Enter remains a separate action.
+if (( $+commands[fzf] )); then
+    robotix_fuzzy_history() {
+        local selected
+        selected=$(fc -lnr 1 | fzf --height=45% --reverse --query="$LBUFFER") || { zle reset-prompt; return; }
+        BUFFER=$selected
+        CURSOR=${#BUFFER}
+        zle reset-prompt
+    }
+    zle -N robotix_fuzzy_history
+    bindkey '^R' robotix_fuzzy_history
+fi
