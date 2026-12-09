@@ -16,6 +16,11 @@ bindkey '^R' history-incremental-search-backward
 bindkey '^S' history-incremental-search-forward
 bindkey '^[[C' forward-char
 bindkey '^[OC' forward-char
+bindkey '^[[Z' reverse-menu-complete
+# Offer an explicit correction widget as well as the Tab completion candidates.
+autoload -Uz _correct_word
+zle -C robotix-correct-word complete-word _correct_word
+bindkey '^Xc' robotix-correct-word
 
 robotix_prompt() {
     local result=$? line ref= dirty= active= exit_status=
@@ -51,14 +56,7 @@ if [[ ${ROBOTIX_SUGGESTIONS:-1} == 1 ]]; then
         source "$ROBOTIX_PLUGINS/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
     fi
 fi
-# Two short frames use Zsh's own timer. No fork or timer survives the prompt.
-if (( COLUMNS >= 34 )) && [[ -t 1 && ${ROBOTIX_MOTION:-1} == 1 ]] &&
-   zmodload zsh/zselect 2>/dev/null; then
-    printf '\033[36m%s\033[0m\n%s\n%s\n' '   +-----+    R O B O T I X' '  /  R  /|' '  +-----+/'
-    zselect -t 3
-    printf '\033[3A\r\033[2K\033[36m%s\033[0m\n\033[2K%s\n\033[2K%s\n' \
-        '   +----+     R O B O T I X' '   | R  |\' '   +----+/'
-    zselect -t 3
-    printf '\033[3A\r\033[0J'
+if (( $+widgets[autosuggest-accept] )); then
+    bindkey '^F' autosuggest-accept
 fi
-robotix_status
+robotix_spin

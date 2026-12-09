@@ -195,6 +195,9 @@ public final class TerminalEmulator {
     private static final int MAX_KITTY_DATA = 950000;
     private final StringBuilder mApc = new StringBuilder();
     private boolean mApcOverflow;
+    private boolean mKittyTransmitOnly;
+    private final java.util.LinkedHashMap<Integer, String> mKittyStored =
+        new java.util.LinkedHashMap<>(4, .75f, true);
     private StringBuilder mKittyData;
     private int mKittyRows, mKittyColumns, mKittyId, mKittyQuiet;
 
@@ -1154,15 +1157,33 @@ public final class TerminalEmulator {
             if (isAlternateBufferActive()) return;
             if (("i".equals(selector) || "I".equals(selector)) && id > 0) {
                 mInlineImages.removeIf(image -> image.id == id);
+                if ("I".equals(selector)) mKittyStored.remove(id);
             } else if (selector == null || "a".equalsIgnoreCase(selector)) {
                 mInlineImages.removeIf(image -> image.row + image.lines > getTotalTranscriptRows());
+                if ("A".equals(selector)) mKittyStored.clear();
+            }
+            return;
+        }
+        if ("p".equals(action)) {
+            mKittyData = null;
+            String image = mKittyStored.get(id);
+            if (image == null) {
+                kittyReply(id, quiet, "ENOENT:image is not stored");
+            } else if (!imageAreaAvailable()) {
+                kittyReply(id, quiet, "EINVAL:cannot place image");
+            } else {
+                placeInlineImage(image, graphicsNumber(keys, "r", 8),
+                    graphicsNumber(keys, "c", mColumns), id);
+                kittyReply(id, quiet, "OK");
             }
             return;
         }
         boolean more = "1".equals(keys.get("m"));
         if (action != null) mKittyData = null;
         if (mKittyData == null) {
-            if (!"T".equals(action) && !"q".equals(action)) return;
+            mKittyTransmitOnly = "t".equals(action);
+            if (!"T".equals(action) && !mKittyTransmitOnly && !"q".equals(action)) return;
+            if (mKittyTransmitOnly && id == 0) return;
             boolean direct = keys.get("t") == null || "d".equals(keys.get("t"));
             if (!direct || !"100".equals(keys.get("f")) || keys.containsKey("o")) {
                 kittyReply(id, quiet, "ENOTSUP:direct encoded images only");
@@ -1187,12 +1208,18 @@ public final class TerminalEmulator {
         if (!more) {
             String image = mKittyData.toString();
             mKittyData = null;
-            if (image.length() % 4 != 0 || !imageAreaAvailable()) {
+            if (image.length() % 4 != 0 || (!mKittyTransmitOnly && !imageAreaAvailable())) {
                 kittyReply(mKittyId, mKittyQuiet, "EINVAL:cannot place image");
                 return;
             }
-            if (mKittyId > 0) mInlineImages.removeIf(item -> item.id == mKittyId);
-            placeInlineImage(image, mKittyRows, mKittyColumns, mKittyId);
+            if (mKittyId > 0) {
+                mKittyStored.put(mKittyId, image);
+                if (mKittyStored.size() > 4) mKittyStored.remove(mKittyStored.keySet().iterator().next());
+            }
+            if (!mKittyTransmitOnly) {
+                if (mKittyId > 0) mInlineImages.removeIf(item -> item.id == mKittyId);
+                placeInlineImage(image, mKittyRows, mKittyColumns, mKittyId);
+            }
             kittyReply(mKittyId, mKittyQuiet, "OK");
         }
     }
@@ -2841,6 +2868,7 @@ public final class TerminalEmulator {
     /** Reset terminal state so user can interact with it regardless of present state. */
     public void reset() {
         mInlineImages.clear();
+        mKittyStored.clear();
         mKittyData = null;
         setCursorStyle();
         mArgIndex = 0;

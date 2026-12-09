@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Robotix · Startup preview</title>
+<style>
+:root {
+  color-scheme: dark;
+  --page: #0e1112;
+  --terminal: #111717;
+  --line: #374542;
+  --rule: #293634;
+  --strong: #e4eeea;
+  --text: #c3d1cc;
+  --muted: #96ada6;
+  --dim: #718b82;
+  --accent: #a3e9c3;
+  --warm: #debb87;
+  --mono: "DejaVu Sans Mono", "Liberation Mono", Consolas, monospace;
+  background: var(--page);
+  color: var(--text);
+  font: 13px/1.65 var(--mono);
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: clamp(14px, 5vw, 68px) clamp(12px, 5vw, 72px) 32px; }
+button, input { font: inherit; }
+button, a { touch-action: manipulation; }
+button {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  min-height: 36px;
+  padding: 4px 13px;
+}
+button:hover { background: #25352e; color: var(--strong); }
+button[aria-pressed="true"] { color: var(--accent); background: #202e28; border-color: #5b7f6c; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+a { color: var(--muted); text-underline-offset: .25em; }
+a:hover { color: var(--accent); }
+.page { max-width: 1120px; margin: auto; }
+.review {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px 24px;
+  flex-wrap: wrap; margin-bottom: 14px;
+}
+.review-title { color: var(--strong); font-size: 13px; }
+.review-title span { display: block; color: var(--muted); font-size: 11px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.controls button { font-size: 11px; }
+.viewport { max-width: 100%; min-width: 0; margin-inline: auto; }
+.viewport[data-size="phone"] { max-width: 425px; }
+.terminal { container-type: inline-size; background: var(--terminal); border: 1px solid var(--line); }
+.session-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 18px; border-bottom: 1px solid var(--rule);
+  color: var(--muted); font-size: 11px; letter-spacing: .035em;
+}
+.session-name { color: var(--accent); }
+.session-name::before { content: ">_"; margin-right: 11px; color: var(--accent); }
+.terminal-main { padding: clamp(16px, 3.4cqw, 38px); }
+.identity {
+  display: flex; justify-content: space-between; align-items: end; gap: 18px 24px;
+  border-bottom: 1px solid var(--line); padding-bottom: 21px; margin-bottom: 21px;
+}
+.identity h1 { margin: 0; line-height: 1; }
+.wordmark {
+  display: block; white-space: pre; font: bold clamp(7px, 1.07cqw, 12px)/1 var(--mono);
+  letter-spacing: 0; color: var(--strong); margin: 0;
+}
+.identity-label { color: var(--accent); font-size: 11px; letter-spacing: .13em; margin: 11px 0 0; }
+.snapshot { text-align: right; color: var(--muted); font-size: 11px; line-height: 1.55; }
+.snapshot strong { color: var(--text); font-weight: 500; display: block; }
+.workstation {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 26px;
+  align-items: start;
+}
+.section-title {
+  display: flex; align-items: baseline; gap: 9px; justify-content: space-between;
+  margin: 0 0 10px; color: var(--muted); font-size: 10px; letter-spacing: .11em; text-transform: uppercase;
+}
+.section-title h2 { color: var(--strong); font: inherit; font-weight: bold; margin: 0; }
+.scope { margin: 0; min-width: 0; }
+.scope-screen {
+  position: relative; display: grid; align-items: center; justify-items: center;
+  min-height: clamp(224px, 32cqw, 340px);
+  border: 1px solid var(--rule);
+  background: #101515;
+  overflow: hidden;
+}
+.scope-screen::before, .scope-screen::after {
+  position: absolute; content: ""; inset: 7px; pointer-events: none;
+  border: solid #57716a; border-width: 1px 0 0 1px; width: 11px; height: 11px;
+}
+.scope-screen::after { inset: auto 7px 7px auto; border-width: 0 1px 1px 0; }
+.ascii-grid {
+  --glyph: clamp(6px, 1.07cqw, 12px);
+  padding: 0; margin: 0; font: var(--glyph)/.99 var(--mono); text-align: left;
+  font-variant-ligatures: none; letter-spacing: 0; user-select: none;
+}
+.l0 {color:#52756a}.l1 {color:#698e80}.l2 {color:#7fa68f}.l3 {color:#9ac1a5}
+.l4 {color:#afd4b7}.l5 {color:#c2e6c8}.l6 {color:#d4efdb}.l7 {color:#e6f9ed}
+.scope-caption {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  min-height: 32px; padding-top: 6px; color: var(--muted); font-size: 10px;
+}
+.scope-caption strong { color: var(--accent); font-weight: 500; }
+.resources { min-width: 0; }
+.resource { margin: 0 0 13px; }
+.metric-title { margin: 0; display: flex; align-items: baseline; gap: 8px; justify-content: space-between; }
+.metric-title dt { color: var(--strong); }
+.metric-title dd { margin: 0; color: var(--accent); text-align: right; }
+.metric-sub { font-size: 10px; color: var(--muted); }
+.meter {
+  height: 9px; margin: 5px 0 3px;
+  position: relative; overflow: hidden; background: #273631;
+}
+.meter-fill { height: 100%; background: var(--accent); display: block; }
+.meter::after {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(to right, transparent 0 calc(100% / 32 - 2px), var(--terminal) calc(100% / 32 - 2px) calc(100% / 32));
+}
+.resource:last-of-type .meter-fill { background: var(--warm); }
+.trace-line { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 9px; flex-wrap: wrap; }
+.trace { color: var(--accent); letter-spacing: .035em; font-variant-ligatures: none; font-size: 14px; line-height: 1; }
+.system { border-top: 1px solid var(--rule); padding-top: 10px; margin-top: 16px; }
+.system .section-title { margin-bottom: 6px; }
+.system dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 15px; row-gap: 3px; margin: 0; font-size: 11px; }
+.system dt { color: var(--muted); }
+.system dd { margin: 0; color: var(--strong); overflow-wrap: anywhere; }
+.console { margin-top: 18px; padding-top: 13px; border-top: 1px solid var(--line); }
+.console[hidden], [hidden] { display: none; }
+.prompt { display: flex; align-items: baseline; gap: 9px; min-width: 0; font-size: 13px; }
+.prompt-label { color: var(--accent); flex: none; }
+.prompt input {
+  display: block; width: 100%; min-width: 0; color: var(--strong); caret-color: var(--accent);
+  background: transparent; border: 0; border-radius: 0; padding: 5px 5px 5px 1px; font-size: 16px;
+}
+.prompt input::placeholder { color: var(--muted); font-size: 12px; }
+.transcript { margin: 0 0 8px; max-height: 210px; overflow: auto; }
+.transcript pre { margin: 0 0 12px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.transcript pre:last-child { margin-bottom: 0; }
+.hints { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: 11px; }
+kbd { color: var(--strong); font: inherit; }
+.references { color: var(--muted); font-size: 11px; margin-top: 14px; }
+.references summary { cursor: pointer; width: fit-content; }
+.references p { max-width: 78ch; margin-bottom: 6px; }
+.references li { margin-bottom: 3px; }
+@container (max-width: 720px) {
+  .workstation { gap: 16px; }
+  .ascii-grid { --glyph: .99cqw; }
+  .scope-screen { min-height: 250px; }
+}
+@container (max-width: 590px) {
+  .workstation { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+  .terminal-main { padding: 17px 15px 13px; }
+  .identity { align-items: start; flex-direction: column; gap: 10px; padding-bottom: 14px; margin-bottom: 13px; }
+  .wordmark { font-size: clamp(7px, 2cqw, 11px); }
+  .identity-label { margin-top: 8px; }
+  .snapshot { text-align: left; }
+  .snapshot strong { display: inline; margin-right: 6px; }
+  .scope-screen { min-height: clamp(172px, 50cqw, 282px); }
+  .ascii-grid { --glyph: clamp(6px, 2.27cqw, 11px); }
+  .scope-caption { min-height: 24px; }
+  .session-bar { padding: 7px 15px; }
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="review">
+    <div class="review-title">Robotix startup preview<span>Terminal canvas · design review</span></div>
+    <div class="controls" aria-label="Preview controls">
+      <button type="button" data-layout="auto" aria-pressed="true">Auto width</button>
+      <button type="button" data-layout="phone" aria-pressed="false">Phone width</button>
+      <button type="button" id="motion" aria-pressed="false">Pause motion</button>
+      <button type="button" id="replay">Replay startup</button>
+    </div>
+  </header>
+
+  <div class="viewport" id="viewport" data-size="auto">
+    <article class="terminal" aria-label="Robotix terminal canvas">
+      <div class="session-bar"><span class="session-name">robotix / startup</span><span>interactive preview</span></div>
+      <div class="terminal-main">
+        <div id="startup">
+          <header class="identity">
+            <div>
+              <h1 aria-label="Robotix"><span class="wordmark" id="wordmark" aria-hidden="true"></span></h1>
+              <p class="identity-label">SYSTEM WORKSTATION</p>
+            </div>
+            <div class="snapshot">
+              <strong>Recorded Linux sample</strong>
+              <time id="capture-time"></time>
+            </div>
+          </header>
+
+          <div class="workstation">
+            <figure class="scope">
+              <div class="section-title"><h2>Rotor render</h2><span>ASCII · 3D</span></div>
+              <div class="scope-screen" role="img" aria-label="Lit 3D turbine with curved blades and a double rim, rendered in terminal characters">
+                <pre id="art" class="ascii-grid" aria-hidden="true"></pre>
+              </div>
+              <figcaption class="scope-caption"><span id="geometry"></span><strong id="rotor-state">Spinning up</strong></figcaption>
+            </figure>
+
+            <section class="resources" aria-label="Recorded system measurements">
+              <div class="section-title"><h2>Resources</h2><span>Used / capacity</span></div>
+              <div class="resource">
+                <dl class="metric-title"><dt>CPU load</dt><dd id="cpu"></dd></dl>
+                <div class="meter" id="cpu-meter" role="meter" aria-label="CPU load" aria-valuemin="0" aria-valuemax="100"><span class="meter-fill"></span></div>
+                <div class="trace-line"><span class="metric-sub" id="cpu-detail"></span><span class="trace" id="cpu-trace" aria-hidden="true"></span></div>
+              </div>
+              <div class="resource">
+                <dl class="metric-title"><dt>Memory</dt><dd id="memory"></dd></dl>
+                <div class="meter" id="memory-meter" role="meter" aria-label="Memory used" aria-valuemin="0" aria-valuemax="100"><span class="meter-fill"></span></div>
+                <div class="metric-sub" id="memory-detail"></div>
+              </div>
+              <div class="resource">
+                <dl class="metric-title"><dt>Storage</dt><dd id="storage"></dd></dl>
+                <div class="meter" id="storage-meter" role="meter" aria-label="Storage used" aria-valuemin="0" aria-valuemax="100"><span class="meter-fill"></span></div>
+                <div class="metric-sub" id="storage-detail"></div>
+              </div>
+              <section class="system" aria-labelledby="system-label">
+                <div class="section-title"><h2 id="system-label">System</h2></div>
+                <dl>
+                  <dt>Distribution</dt><dd id="os"></dd>
+                  <dt>Kernel</dt><dd id="kernel"></dd>
+                  <dt>Architecture</dt><dd id="arch"></dd>
+                  <dt>Host uptime</dt><dd id="uptime"></dd>
+                </dl>
+              </section>
+            </section>
+          </div>
+        </div>
+        <section class="console" aria-label="Preview prompt">
+          <div class="transcript" id="transcript" role="log" aria-live="polite" hidden></div>
+          <form class="prompt" id="prompt">
+            <label class="prompt-label" for="command">~/workspace <span aria-hidden="true">❯</span></label>
+            <input id="command" aria-label="Preview command" placeholder="Type help for commands" spellcheck="false" autocomplete="off" autocapitalize="none">
+          </form>
+        </section>
+      </div>
+    </article>
+    <p class="hints"><span><kbd>Enter</kbd> runs a preview command</span><span><kbd>↑</kbd> / <kbd>↓</kbd> recalls commands</span></p>
+    <details class="references">
+      <summary>References and sample provenance</summary>
+      <p>The gauges use a recorded Linux build-host sample. The prompt accepts a small set of preview commands and runs entirely in this page.</p>
+      <ul>
+        <li>Terminal resource hierarchy and glyph meters. <a href="https://github.com/aristocratos/btop#screenshots">btop</a></li>
+        <li>Artwork beside a compact system profile. <a href="https://github.com/fastfetch-cli/fastfetch">Fastfetch</a></li>
+        <li>Depth, shading and movement in a character grid. <a href="https://github.com/a1k0n/donut-raymarch">donut-raymarch</a> · <a href="https://github.com/tokyohardrock/rendy">rendy</a></li>
+      </ul>
+    </details>
+  </div>
+</main>
+<script id="recorded-sample" type="application/json">{"capturedAt": "2026-12-09T07:06:05.039359+00:00", "cpuHistory": [0.0, 0.0, 0.0, 0.0, 1.2, 0.0, 1.2, 7.1, 0.0, 2.4, 0.0, 0.0, 0.0, 1.2, 0.0, 2.4, 0.0, 0.0, 0.0, 1.2], "cores": 5, "memoryUsed": 1305530368, "memoryTotal": 35743723520, "diskUsed": 3367407616, "diskTotal": 67586535424, "diskAvailable": 60766380032, "os": "Debian GNU/Linux 13 (trixie)", "kernel": "6.18.64", "arch": "x86_64", "uptime": 21723.19}</script>
+<script>
+'use strict';
+
+const byId = id => document.getElementById(id);
+const snapshot = JSON.parse(byId('recorded-sample').textContent);
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const glyphs = '.,:;=+#%@';
+const tau = Math.PI * 2;
+const frameTime = 1000 / 20;
+const startupDuration = 2100;
+const finalPose = 1.17;
+let frame = 0;
+let started = 0;
+let lastFrame = 0;
+let phase = finalPose;
+let motionOff = reducedMotion.matches;
+let replaying = false;
+
+const letters = {
+  R: ['11110','10001','11110','10100','10010','10001'],
+  O: ['01110','10001','10001','10001','10001','01110'],
+  B: ['11110','10001','11110','10001','10001','11110'],
+  T: ['11111','00100','00100','00100','00100','00100'],
+  I: ['111','010','010','010','010','111'],
+  X: ['10001','01010','00100','00100','01010','10001']
+};
+byId('wordmark').textContent = Array.from({length: 3}, (_, row) =>
+  Array.from('ROBOTIX', letter =>
+    Array.from(letters[letter][row * 2], (top, column) =>
+      [' ', '▄', '▀', '█'][Number(top) * 2 + Number(letters[letter][row * 2 + 1][column])]
+    ).join('')
+  ).join('  ')
+).join('\n');
+
+function normalize(x, y, z) {
+  const length = Math.hypot(x, y, z);
+  return [x / length, y / length, z / length];
+}
+
+const mesh = [];
+const light = normalize(-.48, .67, .56);
+
+// Build surfaces once. Each point stores position, normal and surface brightness.
+function ring(radius, tube, depth, brightness, sectors, crossSections) {
+  for (let segment = 0; segment < sectors; segment++) {
+    const angle = tau * segment / sectors;
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    for (let section = 0; section < crossSections; section++) {
+      const sweep = tau * section / crossSections;
+      const innerRadius = radius + tube * Math.cos(sweep);
+      mesh.push([c * innerRadius, s * innerRadius, depth + tube * Math.sin(sweep),
+        c * Math.cos(sweep), s * Math.cos(sweep), Math.sin(sweep), brightness]);
+    }
+  }
+}
+
+function bladePoint(blade, span, chord) {
+  const radius = .32 + span * .99;
+  const angle = blade + .68 * span + (chord - .5) * (.54 - span * .26);
+  const depth = .19 - .26 * span + .26 * (chord - .5) + .085 * Math.sin(chord * Math.PI);
+  return [Math.cos(angle) * radius, Math.sin(angle) * radius, depth];
+}
+
+ring(1.35, .125, .01, .97, 198, 19);
+ring(1.409, .052, -.245, .77, 182, 13);
+ring(1.429, .028, -.12, .60, 182, 11);
+ring(1.38, .036, .128, 1, 182, 13);
+ring(1.25, .033, .14, .76, 166, 11);
+ring(.337, .073, .11, .99, 86, 17);
+ring(.235, .031, .257, .92, 74, 12);
+ring(.098, .025, .25, .75, 50, 9);
+for (let radial = 0; radial <= 14; radial++) {
+  const radius = radial * .018;
+  for (let segment = 0; segment < 48; segment++) {
+    const angle = tau * segment / 48;
+    mesh.push([radius * Math.cos(angle), radius * Math.sin(angle), .228,
+      0, 0, 1, .52]);
+  }
+}
+for (let blade = 0; blade < 9; blade++) {
+  const angle = blade * tau / 9;
+  for (let span = 0; span <= 27; span++) {
+    for (let chord = 0; chord <= 10; chord++) {
+      const u = span / 27, v = chord / 10;
+      const [x, y, z] = bladePoint(angle, u, v);
+      const [xx, xy, xz] = bladePoint(angle, u + .01, v);
+      const [yx, yy, yz] = bladePoint(angle, u, v + .01);
+      const a = [xx - x, xy - y, xz - z];
+      const b = [yx - x, yy - y, yz - z];
+      const [nx, ny, nz] = normalize(a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]);
+      mesh.push([x, y, z, nx, ny, nz, chord === 0 || chord === 10 ? 1 : .8]);
+    }
+  }
+}
+for (let bolt = 0; bolt < 8; bolt++) {
+  const angle = bolt * tau / 8;
+  const center = [1.37 * Math.cos(angle), 1.37 * Math.sin(angle)];
+  for (let ringStep = 0; ringStep < 4; ringStep++) {
+    for (let point = 0; point < 16; point++) {
+      const sweep = tau * point / 16;
+      mesh.push([center[0] + ringStep * .014 * Math.cos(sweep),
+        center[1] + ringStep * .014 * Math.sin(sweep), .147, 0, 0, 1, .42]);
+    }
+  }
+}
+
+function artGrid() {
+  const width = byId('viewport').clientWidth;
+  if (width <= 450) return [60, 26];
+  if (width <= 590) return [67, 26];
+  if (width <= 720) return [61, 25];
+  return [68, 29];
+}
+
+function renderRotor(angle) {
+  const [columns, rows] = artGrid();
+  const depthBuffer = new Float32Array(columns * rows);
+  depthBuffer.fill(-Infinity);
+  const shades = new Uint8Array(columns * rows);
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const pitch = .24 + .14 * Math.sin(angle * 1.4);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const yaw = -.54 + .28 * Math.cos(angle * 1.05);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const scale = Math.min(columns * .94 / 3.42, rows * .89 / (3.12 * .59));
+
+  for (const [x, y, z, nx, ny, nz, brightness] of mesh) {
+    const spinX = ca * x - sa * y, spinY = sa * x + ca * y;
+    const tiltY = cp * spinY - sp * z, tiltZ = sp * spinY + cp * z;
+    const viewX = cy * spinX + sy * tiltZ, viewZ = cy * tiltZ - sy * spinX;
+    const zoom = 5.5 / (5.5 - viewZ);
+    const column = Math.round((columns - 1) / 2 + viewX * scale * zoom);
+    const row = Math.round((rows - 1) / 2 - tiltY * scale * zoom * .59);
+    if (column < 0 || row < 0 || column >= columns || row >= rows) continue;
+    const cell = row * columns + column;
+    if (viewZ <= depthBuffer[cell]) continue;
+    depthBuffer[cell] = viewZ;
+    const spinNX = ca * nx - sa * ny, spinNY = sa * nx + ca * ny;
+    const unturnedNZ = sp * spinNY + cp * nz;
+    const diffuse = Math.max(0, (cy * spinNX + sy * unturnedNZ) * light[0] +
+      (cp * spinNY - sp * nz) * light[1] + (cy * unturnedNZ - sy * spinNX) * light[2]);
+    shades[cell] = 1 + Math.floor(Math.min(.999, (.27 + .73 * diffuse) * brightness) * glyphs.length);
+  }
+
+  // Group adjacent characters at the same tone to keep the DOM small.
+  const output = [];
+  for (let row = 0; row < rows; row++) {
+    let run = '', previous = -1;
+    for (let col = 0; col < columns; col++) {
+      const shade = shades[row * columns + col];
+      if (shade !== previous && run) {
+        output.push(previous ? '<span class="l' + Math.min(previous - 1, 7) + '">' + run + '</span>' : run);
+        run = '';
+      }
+      run += shade ? glyphs[shade - 1] : ' ';
+      previous = shade;
+    }
+    output.push(previous && run ? '<span class="l' + Math.min(previous - 1, 7) + '">' + run + '</span>' : run);
+    if (row !== rows - 1) output.push('\n');
+  }
+  byId('art').innerHTML = output.join('');
+  byId('geometry').textContent = columns + ' × ' + rows + ' cells';
+}
+
+function meter(name, used, total) {
+  const fraction = Math.min(1, Math.max(0, used / total));
+  const element = byId(name + '-meter');
+  element.setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
+  element.firstElementChild.style.width = fraction * 100 + '%';
+}
+
+function bytes(value) {
+  return (value / 1073741824).toFixed(1) + ' GiB';
+}
+
+function updateMetrics(index) {
+  const reading = snapshot.cpuHistory[index];
+  const sampleCount = index + 1;
+  const peak = Math.max(...snapshot.cpuHistory);
+  const traceScale = Math.max(10, Math.ceil(peak / 10) * 10);
+  byId('cpu').textContent = reading.toFixed(1) + '%';
+  byId('cpu-detail').textContent = snapshot.cores + ' logical CPUs · ' + sampleCount + '/' + snapshot.cpuHistory.length + ' samples';
+  byId('cpu-trace').title = 'Recorded CPU trace · 0–' + traceScale + '%';
+  byId('cpu-trace').textContent = snapshot.cpuHistory.map((value, i) =>
+    i <= index ? '▁▂▃▄▅▆▇█'[Math.min(7, Math.floor(value * 8 / traceScale))] : '·'
+  ).join('');
+  meter('cpu', reading, 100);
+}
+
+function refreshFacts() {
+  const timestamp = new Date(snapshot.capturedAt);
+  byId('capture-time').dateTime = timestamp.toISOString();
+  byId('capture-time').textContent = timestamp.toISOString().slice(0, 16).replace('T', ' · ') + ' UTC';
+  byId('memory').textContent = bytes(snapshot.memoryUsed) + ' / ' + bytes(snapshot.memoryTotal);
+  byId('memory-detail').textContent = bytes(snapshot.memoryTotal - snapshot.memoryUsed) + ' available';
+  byId('storage').textContent = bytes(snapshot.diskUsed) + ' / ' + bytes(snapshot.diskTotal);
+  byId('storage-detail').textContent = bytes(snapshot.diskAvailable) + ' available on workspace filesystem';
+  byId('os').textContent = snapshot.os;
+  byId('kernel').textContent = snapshot.kernel;
+  byId('arch').textContent = snapshot.arch;
+  const hours = Math.floor(snapshot.uptime / 3600);
+  byId('uptime').textContent = hours + 'h ' + String(Math.floor(snapshot.uptime % 3600 / 60)).padStart(2, '0') + 'm';
+  meter('memory', snapshot.memoryUsed, snapshot.memoryTotal);
+  meter('storage', snapshot.diskUsed, snapshot.diskTotal);
+}
+
+function stopAnimation() {
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0;
+  replaying = false;
+}
+
+function settle() {
+  stopAnimation();
+  phase = finalPose;
+  updateMetrics(snapshot.cpuHistory.length - 1);
+  renderRotor(phase);
+  byId('rotor-state').textContent = motionOff ? 'Motion paused' : 'Rotor parked';
+}
+
+function spin(now) {
+  const progress = Math.min(1, (now - started) / startupDuration);
+  if (progress >= 1) {
+    settle();
+    return;
+  }
+  if (now - lastFrame >= frameTime) {
+    const eased = 1 - Math.pow(1 - progress, 2);
+    phase = finalPose - tau * 1.15 * (1 - eased);
+    renderRotor(phase);
+    updateMetrics(Math.floor(progress * (snapshot.cpuHistory.length - 1)));
+    lastFrame = now;
+  }
+  frame = requestAnimationFrame(spin);
+}
+
+function replay() {
+  if (frame) cancelAnimationFrame(frame);
+  byId('startup').hidden = false;
+  if (motionOff) {
+    settle();
+    return;
+  }
+  replaying = true;
+  lastFrame = 0;
+  started = performance.now();
+  byId('rotor-state').textContent = 'Spinning up';
+  renderRotor(finalPose - tau * 1.15);
+  updateMetrics(0);
+  frame = requestAnimationFrame(spin);
+}
+
+function setMotion(paused) {
+  const freeze = paused && replaying;
+  motionOff = paused;
+  byId('motion').setAttribute('aria-pressed', String(paused));
+  byId('motion').textContent = paused ? 'Enable motion' : 'Pause motion';
+  if (freeze) {
+    stopAnimation();
+    byId('rotor-state').textContent = 'Motion paused';
+  } else if (paused) {
+    settle();
+  } else if (!byId('startup').hidden) {
+    replay();
+  }
+}
+
+document.querySelectorAll('[data-layout]').forEach(button => {
+  button.addEventListener('click', () => {
+    byId('viewport').dataset.size = button.dataset.layout;
+    document.querySelectorAll('[data-layout]').forEach(control =>
+      control.setAttribute('aria-pressed', String(control === button)));
+  });
+});
+new ResizeObserver(() => {
+  if (!byId('startup').hidden) renderRotor(phase);
+}).observe(byId('viewport'));
+byId('motion').addEventListener('click', () => setMotion(!motionOff));
+byId('replay').addEventListener('click', replay);
+reducedMotion.addEventListener('change', event => setMotion(event.matches));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && replaying) settle();
+});
+
+const transcript = byId('transcript');
+const command = byId('command');
+const history = [];
+let historyIndex = 0;
+let draft = '';
+
+function write(text) {
+  const entry = document.createElement('pre');
+  entry.textContent = text;
+  transcript.append(entry);
+  if (transcript.children.length > 24) transcript.firstElementChild.remove();
+  transcript.hidden = false;
+  transcript.scrollTop = transcript.scrollHeight;
+}
+
+function run(input) {
+  const [action, ...args] = input.split(/\s+/);
+  switch (action.toLowerCase()) {
+    case 'help':
+      return 'startup    Show the startup screen\nreplay     Replay the rotor and recorded samples\nmetrics    Print the recorded measurements\nclear      Clear the terminal canvas\npwd        Print the preview working directory\necho       Print text';
+    case 'startup':
+      byId('startup').hidden = false;
+      settle();
+      return 'Startup screen restored.';
+    case 'replay':
+      replay();
+      return motionOff ? 'Motion is paused. Enable it with the preview control.' : 'Startup replay started.';
+    case 'metrics':
+      return [
+        'Recorded sample · ' + byId('capture-time').textContent,
+        'CPU      ' + snapshot.cpuHistory.at(-1).toFixed(1) + '% across ' + snapshot.cores + ' logical CPUs',
+        'Memory   ' + bytes(snapshot.memoryUsed) + ' / ' + bytes(snapshot.memoryTotal),
+        'Storage  ' + bytes(snapshot.diskUsed) + ' / ' + bytes(snapshot.diskTotal),
+        'System   ' + snapshot.os + ' · ' + snapshot.kernel + ' · ' + snapshot.arch
+      ].join('\n');
+    case 'pwd': return '/workspace';
+    case 'echo': return args.join(' ');
+    case 'clear':
+      settle();
+      byId('startup').hidden = true;
+      transcript.replaceChildren();
+      transcript.hidden = true;
+      return null;
+    default: return 'Unknown preview command. Type help to see the available commands.';
+  }
+}
+
+byId('prompt').addEventListener('submit', event => {
+  event.preventDefault();
+  const input = command.value.trim();
+  if (!input) return;
+  if (history.at(-1) !== input) history.push(input);
+  if (history.length > 32) history.shift();
+  historyIndex = history.length;
+  draft = '';
+  command.value = '';
+  const result = run(input);
+  if (result !== null) write('~/workspace ❯ ' + input + '\n' + result);
+});
+command.addEventListener('keydown', event => {
+  if (!history.length || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+  event.preventDefault();
+  if (historyIndex === history.length) draft = command.value;
+  historyIndex = Math.min(history.length, Math.max(0, historyIndex + (event.key === 'ArrowUp' ? -1 : 1)));
+  command.value = historyIndex === history.length ? draft : history[historyIndex];
+  command.setSelectionRange(command.value.length, command.value.length);
+});
+
+refreshFacts();
+setMotion(motionOff);
+</script>
+</body>
+</html>

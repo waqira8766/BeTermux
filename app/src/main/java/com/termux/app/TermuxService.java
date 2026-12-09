@@ -19,6 +19,7 @@ import android.os.PowerManager;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.termux.BuildConfig;
 import com.termux.R;
 import com.termux.app.event.SystemEventReceiver;
 import com.termux.app.terminal.TermuxTerminalSessionActivityClient;
@@ -735,6 +736,10 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
             return null;
         }
 
+        if (!BuildConfig.IS_DEMO && !executionCommand.isPluginExecutionCommand
+                && !executionCommand.isFailsafe && executionCommand.executable == null) {
+            TermuxInstaller.installRobotixShell(this);
+        }
         executionCommand.setShellCommandShellEnvironment = true;
         executionCommand.terminalTranscriptRows = mProperties.getTerminalTranscriptRows();
 

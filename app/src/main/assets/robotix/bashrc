@@ -1,6 +1,6 @@
 [ ! -r "$HOME/.bashrc" ] || . "$HOME/.bashrc"
 . "$ROBOTIX_DIR/common.sh"
-robotix_status
+robotix_spin
 PS1='\[\e[36m\]\w\[\e[0m\] \$ '
 . "$ROBOTIX_DIR/image.sh"
 robotix_enable_zsh() {

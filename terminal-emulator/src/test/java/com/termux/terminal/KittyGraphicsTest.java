@@ -27,6 +27,24 @@ public class KittyGraphicsTest extends TerminalTestCase {
         assertTrue(mTerminal.getInlineImages().isEmpty());
     }
 
+    public void testTransmitPlaceAndFreeById() {
+        withTerminalSized(40, 10);
+        enterString("\033_Ga=t,f=100,i=12,q=2,m=1;AAEC\033\\");
+        enterString("\033_Gm=0;AwQF\033\\");
+        assertTrue(mTerminal.getInlineImages().isEmpty());
+        enterString("\033_Ga=p,i=12,r=2,c=5,q=2\033\\");
+        TerminalEmulator.InlineImage image = mTerminal.getInlineImages().iterator().next();
+        assertEquals("AAECAwQF", image.base64);
+        assertEquals(5, image.columns);
+        enterString("\033_Ga=d,d=i,i=12\033\\");
+        assertTrue(mTerminal.getInlineImages().isEmpty());
+        enterString("\033_Ga=p,i=12,r=2,q=2;\033\\");
+        assertEquals(1, mTerminal.getInlineImages().size());
+        enterString("\033_Ga=d,d=I,i=12\033\\");
+        enterString("\033_Ga=p,i=12,r=2,q=2\033\\");
+        assertTrue(mTerminal.getInlineImages().isEmpty());
+    }
+
     public void testDiscardsUnsupportedAndOversizedSequences() {
         withTerminalSized(30, 8);
         enterString("\033_Ga=T,f=100,t=f,q=2;L2V0Yy9wYXNzd2Q=\033\\");
