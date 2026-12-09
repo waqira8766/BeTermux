@@ -35,11 +35,10 @@
             android:clickable="false"
             android:focusable="false">
 
-            <ImageView
+            <com.betermux.theme.TerminalWallpaperView
                 android:id="@+id/terminal_bg_image"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:scaleType="centerCrop"
                 android:importantForAccessibility="no"
                 android:visibility="gone" />
 

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
@@ -15,7 +16,7 @@ import androidx.core.graphics.ColorUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
+import android.util.AtomicFile
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -153,6 +154,23 @@ object BackgroundImageStore {
         return try {
             val appContext = context.applicationContext
             val resolver = appContext.contentResolver
+            if (Build.VERSION.SDK_INT >= 28) {
+                val source = android.graphics.ImageDecoder.createSource(resolver, uri)
+                val bitmap = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                    val width = info.size.width
+                    val height = info.size.height
+                    val largest = maxOf(width, height)
+                    if (largest > MAX_DECODE_DIM_PX) {
+                        val scale = MAX_DECODE_DIM_PX / largest.toFloat()
+                        decoder.setTargetSize((width * scale).toInt().coerceAtLeast(1),
+                            (height * scale).toInt().coerceAtLeast(1))
+                    }
+                }
+                if (persistBitmap(appContext, bitmap)) return true
+                bitmap.recycle()
+                return false
+            }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             resolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
@@ -190,16 +208,26 @@ object BackgroundImageStore {
         return try {
             val target = wallpaperFile(appContext)
             target.parentFile?.mkdirs()
-            val tmp = File(target.parentFile, "wallpaper.img.tmp")
-            FileOutputStream(tmp).use { out ->
-                val format = if (bitmap.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-                bitmap.compress(format, 92, out)
-                out.flush()
-            }
-            if (target.exists()) target.delete()
-            if (!tmp.renameTo(target)) {
-                tmp.delete()
-                return false
+            val largest = maxOf(bitmap.width, bitmap.height)
+            val sampled = if (largest > MAX_DECODE_DIM_PX) {
+                val scale = MAX_DECODE_DIM_PX / largest.toFloat()
+                Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+            } else bitmap
+            val output = AtomicFile(target)
+            try {
+                val stream = output.startWrite()
+                try {
+                    val format = if (sampled.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                    if (!sampled.compress(format, 92, stream)) throw java.io.IOException("Cannot encode wallpaper")
+                    output.finishWrite(stream)
+                } catch (error: Exception) {
+                    output.failWrite(stream)
+                    throw error
+                }
+            } catch (error: Exception) {
+                if (sampled !== bitmap) sampled.recycle()
+                throw error
             }
 
             val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -210,9 +238,10 @@ object BackgroundImageStore {
                 .apply()
 
             synchronized(cacheLock) {
-                cachedBitmap = bitmap
+                cachedBitmap = sampled
                 cachedRevision = nextRev
             }
+            if (sampled !== bitmap) bitmap.recycle()
             Handler(Looper.getMainLooper()).post { version++ }
             true
         } catch (_: Exception) {

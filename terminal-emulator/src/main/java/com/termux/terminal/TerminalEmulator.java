@@ -428,6 +428,10 @@ public final class TerminalEmulator {
         }
     }
 
+    public void applyDefaultCursorStyle() {
+        setCursorStyle();
+    }
+
     public void resize(int columns, int rows, int cellWidthPixels, int cellHeightPixels) {
         this.mCellWidthPixels = cellWidthPixels;
         this.mCellHeightPixels = cellHeightPixels;

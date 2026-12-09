@@ -44,6 +44,7 @@ public final class SessionStatePersister {
         public String  resumeCommand;
         public String  workspace;
         public String  handle;
+        public boolean debian;
     }
 
     private static File stateFile() {
@@ -93,6 +94,7 @@ public final class SessionStatePersister {
                     if (ws != null) workspace = ws.getId();
                 }
                 o.put("workspace", workspace);
+                o.put("debian", RobotixEnvironment.EXECUTABLE.equals(ec.executable));
                 if (s.getTerminalSession() != null) o.put("handle", s.getTerminalSession().mHandle);
                 arr.put(o);
             }
@@ -229,6 +231,7 @@ public final class SessionStatePersister {
                 s.resumeCommand = o.optString("resume_command", "");
                 s.workspace     = o.optString("workspace", "");
                 s.handle        = o.optString("handle", "");
+                s.debian        = o.optBoolean("debian", false);
                 out.add(s);
             }
         } catch (Exception ignored) { }

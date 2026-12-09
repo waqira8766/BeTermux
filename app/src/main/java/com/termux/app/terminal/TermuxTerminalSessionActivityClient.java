@@ -17,6 +17,7 @@ import androidx.annotation.Nullable;
 
 import com.termux.BuildConfig;
 import com.termux.R;
+import com.termux.app.RobotixEnvironment;
 import com.betermux.features.BeTermuxSettings;
 import com.betermux.workspace.ProjectWorkspace;
 import com.betermux.workspace.WorkspaceManager;
@@ -311,7 +312,8 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
 
     @Override
     public Integer getTerminalCursorStyle() {
-        return mActivity.getProperties().getTerminalCursorStyle();
+        int appearanceCursor = com.betermux.theme.TerminalAppearance.cursor(mActivity);
+        return appearanceCursor == -1 ? mActivity.getProperties().getTerminalCursorStyle() : appearanceCursor;
     }
 
 
@@ -463,7 +465,15 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
         addNewSession(isFailSafe, sessionName, null);
     }
 
+    public void addNativeSession() {
+        addNewSession(false, mActivity.getString(R.string.robotix_native_terminal), null, true);
+    }
+
     public void addNewSession(boolean isFailSafe, String sessionName, @Nullable Runnable onSessionCreated) {
+        addNewSession(isFailSafe, sessionName, onSessionCreated, false);
+    }
+
+    private void addNewSession(boolean isFailSafe, String sessionName, @Nullable Runnable onSessionCreated, boolean nativeOnly) {
         TermuxService service = mActivity.getTermuxService();
         if (service == null) return;
 
@@ -478,14 +488,14 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
             if (WorkspaceSessionPolicy.shouldWakeBeforeCreatingSession(sleepState, !activeWorkspace.getSessionHandles().isEmpty())) {
                 mActivity.requestWorkspaceWakeIfNeeded(activeWorkspace.getId(), () -> {
                     if (!mActivity.isFinishing() && !mActivity.isDestroyed()) {
-                        createSessionNow(isFailSafe, sessionName, onSessionCreated);
+                        createSessionNow(isFailSafe, sessionName, onSessionCreated, nativeOnly);
                     }
                 });
                 return;
             }
         }
 
-        createSessionNow(isFailSafe, sessionName, onSessionCreated);
+        createSessionNow(isFailSafe, sessionName, onSessionCreated, nativeOnly);
     }
 
     private void showMaxTerminalsReachedDialog() {
@@ -499,7 +509,7 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
             null);
     }
 
-    private void createSessionNow(boolean isFailSafe, String sessionName, @Nullable Runnable onSessionCreated) {
+    private void createSessionNow(boolean isFailSafe, String sessionName, @Nullable Runnable onSessionCreated, boolean nativeOnly) {
         TermuxService service = mActivity.getTermuxService();
         if (service == null) return;
 
@@ -527,7 +537,13 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
             homeDir.mkdirs();
             workingDirectory = homeDir.getAbsolutePath();
         }
-        TermuxSession newTermuxSession = service.createTermuxSession(executablePath, null, null, workingDirectory, isFailSafe, sessionName);
+        boolean useDebian = !nativeOnly && !isFailSafe && !BuildConfig.IS_DEMO
+            && !RobotixEnvironment.useNativeByDefault(mActivity) && RobotixEnvironment.isReady(mActivity);
+        if (useDebian && sessionName == null) sessionName = mActivity.getString(R.string.robotix_debian_terminal);
+        TermuxSession newTermuxSession = service.createTermuxSession(
+            useDebian ? RobotixEnvironment.EXECUTABLE : executablePath,
+            useDebian ? RobotixEnvironment.loginArguments(mActivity) : null, null,
+            useDebian ? TermuxConstants.TERMUX_HOME_DIR_PATH : workingDirectory, isFailSafe, sessionName);
         if (newTermuxSession == null) return;
 
         TerminalSession newTerminalSession = newTermuxSession.getTerminalSession();
@@ -537,7 +553,7 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
         setCurrentSession(newTerminalSession);
 
         // Startup script — dot-source into the live shell if enabled and file exists
-        if (BeTermuxSettings.isStartupScriptEnabled(mActivity)) {
+        if (!useDebian && BeTermuxSettings.isStartupScriptEnabled(mActivity)) {
             String scriptPath = TermuxConstants.TERMUX_DATA_HOME_DIR_PATH + "/startup-script.sh";
             if (new java.io.File(scriptPath).exists()) {
                 String cmd = ". " + scriptPath + "\n";
@@ -681,7 +697,8 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
             if (!colorsFile.isFile()) {
                 colorsFile = TermuxConstants.TERMUX_COLOR_PROPERTIES_FILE;
             }
-            File fontFile = new File(mActivity.getFilesDir(), "home/.termux/font.ttf");
+            File fontFile = com.betermux.theme.TerminalAppearance.customFont(mActivity);
+            if (!fontFile.isFile()) fontFile = new File(mActivity.getFilesDir(), "home/.termux/font.ttf");
             if (!fontFile.exists() || fontFile.length() <= 0) {
                 fontFile = TermuxConstants.TERMUX_FONT_FILE;
             }
@@ -711,6 +728,7 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
                     TermuxSession ts = service.getTermuxSession(i);
                     if (ts != null && ts.getTerminalSession() != null && ts.getTerminalSession().getEmulator() != null) {
                         ts.getTerminalSession().getEmulator().mColors.reset();
+                        ts.getTerminalSession().getEmulator().applyDefaultCursorStyle();
                     }
                 }
             }

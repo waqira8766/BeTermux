@@ -28,6 +28,13 @@ BeTermux is a customized terminal emulator for Android with a modern Warp-inspir
 
 ## Features
 
+### Robotix Terminal
+
+- On ARM64 Android 7 or later, a fresh install prepares the native Termux bootstrap and then provisions a persistent Debian 13 Trixie environment. Keep the app open during the first setup and allow at least 3 GB of free internal storage. Setup requires an internet connection.
+- Setup verifies a pinned Debian image and installs the ARM64 development packages using Debian APT. It includes Git, Python and UV, Node.js and npm, Rust, C/C++ tools, FFmpeg, ImageMagick, Poppler, fonts, and browser libraries. A browser binary, desktop environment, and AI tools are left to the user.
+- Use **+ → Native Termux** for the native shell. **+ → Debian terminal** opens Debian or retries its setup. Inside Debian, the Termux home is available at `/mnt/termux`, and Android shared storage is available at `/sdcard` when Android grants access. Debian's `/root` persists between sessions.
+- **Robotix Appearance** includes live wallpaper framing, image opacity, terminal transparency, dimming, Android 12+ blur, font import and sizing, cursor shape, color schemes, and accent settings.
+
 ### Development workspace
 
 - **Split terminal** under **More** opens two live sessions. Drag the divider or focus it and use the arrow keys. The workspace remembers its pane assignments, focus, and divider position when the sessions can be restored.

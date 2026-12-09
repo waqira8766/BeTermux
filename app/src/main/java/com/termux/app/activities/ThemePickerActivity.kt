@@ -82,6 +82,8 @@ import com.betermux.features.BeTermuxColorTheme
 import com.betermux.features.BeTermuxSettings
 import com.betermux.features.BeTermuxTheme
 import com.betermux.theme.BackgroundImageStore
+import com.betermux.theme.TerminalAppearance
+import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences
 import com.betermux.theme.LocalWarpPalette
 import com.betermux.theme.WarpBackground
 import com.betermux.theme.WarpCard
@@ -133,6 +135,22 @@ private fun ThemePickerScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var hasBgImage by remember { mutableStateOf(BackgroundImageStore.hasImage(context)) }
     var scrimAlpha by remember { mutableFloatStateOf(BackgroundImageStore.getScrimAlpha(context)) }
+    val termuxPreferences = remember(context) { TermuxAppSharedPreferences.build(context) }
+    val fontSizes = remember(context) { TermuxAppSharedPreferences.getDefaultFontSizes(context) }
+    var fontSize by remember { mutableIntStateOf(termuxPreferences?.fontSize ?: fontSizes[0]) }
+    var cursor by remember { mutableIntStateOf(TerminalAppearance.cursor(context)) }
+    var hasCustomFont by remember { mutableStateOf(TerminalAppearance.customFont(context).isFile) }
+    var fontRevision by remember { mutableStateOf(TerminalAppearance.typographyRevision(context)) }
+    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            if (TerminalAppearance.importFont(context, uri)) {
+                hasCustomFont = true
+                fontRevision = TerminalAppearance.typographyRevision(context)
+            } else {
+                Toast.makeText(context, "Choose a valid monospaced font under 8 MB", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
@@ -281,33 +299,56 @@ private fun ThemePickerScreen(onBack: () -> Unit) {
                             }
                         }
                         if (hasBgImage) {
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        "Contrast Scrim",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = LocalWarpPalette.current.textSecondary,
-                                    )
-                                    Text(
-                                        "${(scrimAlpha * 100).toInt()}%",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                Slider(
-                                    value = scrimAlpha,
-                                    onValueChange = {
-                                        scrimAlpha = it
-                                        BackgroundImageStore.setScrimAlpha(context, it)
-                                    },
-                                    valueRange = BackgroundImageStore.MIN_SCRIM_ALPHA..BackgroundImageStore.MAX_SCRIM_ALPHA,
-                                )
+                            RobotixWallpaperControls(scrimAlpha, { scrimAlpha = it }) {
+                                BackgroundImageStore.setScrimAlpha(context, scrimAlpha)
                             }
                         }
                     }
+                }
+            }
+
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader("Terminal type")
+                    RobotixTypographyPreview(fontSize, cursor, fontRevision)
+                    Text(if (hasCustomFont) "Custom monospaced font" else "System terminal font")
+                    TextButton(onClick = { fontPicker.launch("*/*") }) { Text("Choose font file") }
+                    Text("Font size · ${(fontSize / context.resources.displayMetrics.density).toInt()} dp")
+                    Slider(
+                        value = fontSize.toFloat().coerceIn(fontSizes[1].toFloat(), (fontSizes[0] * 2).toFloat()),
+                        valueRange = fontSizes[1].toFloat()..(fontSizes[0] * 2).toFloat(),
+                        onValueChange = { fontSize = it.toInt() },
+                        onValueChangeFinished = {
+                            termuxPreferences?.setFontSize(fontSize)
+                            TerminalAppearance.typographyChanged(context)
+                        }
+                    )
+                    val cursors = listOf("Shell", "Block", "Underline", "Bar")
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        cursors.forEachIndexed { index, label ->
+                            val value = index - 1
+                            androidx.compose.material3.FilterChip(
+                                selected = cursor == value,
+                                onClick = { cursor = value; TerminalAppearance.setCursor(context, value) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    TextButton(onClick = {
+                        TerminalAppearance.reset(context)
+                        fontSize = fontSizes[0]
+                        termuxPreferences?.setFontSize(fontSize)
+                        cursor = -1
+                        hasBgImage = false
+                        hasCustomFont = false
+                        fontRevision = TerminalAppearance.typographyRevision(context)
+                        scrimAlpha = BackgroundImageStore.DEFAULT_SCRIM_ALPHA
+                        activeTheme = BeTermuxColorTheme.DEFAULT_THEME
+                        BeTermuxColorTheme.applyTheme(context, activeTheme)
+                        activeAccent = BeTermuxTheme.DEFAULT_COLOR
+                        BeTermuxTheme.setAccentColor(context, activeAccent)
+                    }) { Text("Reset appearance") }
                 }
             }
 
@@ -346,7 +387,7 @@ private fun ThemePickerScreen(onBack: () -> Unit) {
             }
         }
             WarpTopBar(
-                title = "Themes & Colors",
+                title = "Robotix Appearance",
                 onBack = onBack,
                 modifier = Modifier.align(Alignment.TopCenter),
                 actions = {

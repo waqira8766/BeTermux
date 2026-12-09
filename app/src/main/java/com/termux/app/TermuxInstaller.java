@@ -430,8 +430,15 @@ public final class TermuxInstaller {
     private static final String SYNTAX_HL_LINE =
         "source ~/.zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh";
 
-    public static void installZshPlugins(Context context) {
+    public static synchronized void installZshPlugins(Context context) {
         File pluginsDir = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".zsh/plugins");
+        File marker = new File(pluginsDir, ".betermux-bundled-v1");
+        if (marker.isFile()
+                && new File(pluginsDir, "zsh-autosuggestions/zsh-autosuggestions.zsh").isFile()
+                && new File(pluginsDir, "zsh-syntax-highlighting/zsh-syntax-highlighting.zsh").isFile()) {
+            ensureZshrcAndShell(context);
+            return;
+        }
         if (!pluginsDir.exists()) pluginsDir.mkdirs();
 
         Logger.logInfo(LOG_TAG, "Extracting bundled zsh plugins...");
@@ -454,6 +461,7 @@ public final class TermuxInstaller {
                     }
                 }
             }
+            marker.createNewFile();
             Logger.logInfo(LOG_TAG, "Zsh plugins extracted successfully.");
         } catch (Exception e) {
             Logger.logError(LOG_TAG, "Failed to extract zsh plugins: " + e.getMessage());

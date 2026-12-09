@@ -13,7 +13,7 @@
 
 <resources>
 
-    <string name="application_name">&TERMUX_APP_NAME;</string>
+    <string name="application_name">Robotix Terminal</string>
     <string name="shared_user_label">&TERMUX_APP_NAME; user</string>
 
 
@@ -328,4 +328,7 @@
     <string name="terminal_command_history_empty">This shell has not reported any commands through OSC 133.</string>
     <string name="terminal_edit_extra_keys">Edit extra keys</string>
     <string name="terminal_extra_keys_open_error">Could not open termux.properties.</string>
+    <string name="robotix_debian_terminal">Debian terminal</string>
+    <string name="robotix_native_terminal">Native Termux</string>
+    <string name="robotix_debian_unavailable">Debian is available on ARM64 Android 7 or later.</string>
 </resources>

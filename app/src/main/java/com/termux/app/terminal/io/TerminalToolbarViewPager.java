@@ -9,12 +9,40 @@ import androidx.annotation.NonNull;
 import androidx.viewpager.widget.PagerAdapter;
 import androidx.viewpager.widget.ViewPager;
 
+import androidx.annotation.Nullable;
+
 import com.termux.R;
 import com.termux.app.TermuxActivity;
 import com.termux.shared.termux.extrakeys.ExtraKeysView;
 import com.termux.terminal.TerminalSession;
 
 public class TerminalToolbarViewPager {
+
+    @Nullable
+    public static View inputTarget(@Nullable ViewPager pager, @Nullable View terminal, boolean terminalVisible) {
+        if (!terminalVisible) return null;
+        if (isTextPageActive(pager)) return pager.findViewById(R.id.terminal_toolbar_text_input);
+        return terminal;
+    }
+
+    public static boolean isTextPageActive(@Nullable ViewPager pager) {
+        return pager != null && pager.getVisibility() == View.VISIBLE && pager.getCurrentItem() == 1;
+    }
+
+    public static void updateInputFocus(@Nullable ViewPager pager, @Nullable View terminal,
+                                        @Nullable View companion, boolean terminalVisible) {
+        boolean allowTerminalFocus = terminalVisible && !isTextPageActive(pager);
+        setPaneFocusable(terminal, allowTerminalFocus);
+        setPaneFocusable(companion, allowTerminalFocus);
+        View target = inputTarget(pager, terminal, terminalVisible);
+        if (target != null && !target.hasFocus()) target.requestFocus();
+    }
+
+    private static void setPaneFocusable(@Nullable View pane, boolean focusable) {
+        if (pane == null || pane.isFocusable() == focusable) return;
+        if (focusable) pane.setFocusableInTouchMode(true);
+        else pane.setFocusable(false);
+    }
 
     public static class PageAdapter extends PagerAdapter {
 
@@ -85,6 +113,9 @@ public class TerminalToolbarViewPager {
                 });
             }
             collection.addView(layout);
+            if (position == 1 && isTextPageActive((ViewPager) collection)) {
+                mActivity.updateTerminalInputFocus();
+            }
             return layout;
         }
 
@@ -100,21 +131,14 @@ public class TerminalToolbarViewPager {
     public static class OnPageChangeListener extends ViewPager.SimpleOnPageChangeListener {
 
         final TermuxActivity mActivity;
-        final ViewPager mTerminalToolbarViewPager;
 
-        public OnPageChangeListener(TermuxActivity activity, ViewPager viewPager) {
+        public OnPageChangeListener(TermuxActivity activity) {
             this.mActivity = activity;
-            this.mTerminalToolbarViewPager = viewPager;
         }
 
         @Override
         public void onPageSelected(int position) {
-            if (position == 0) {
-                mActivity.getTerminalView().requestFocus();
-            } else {
-                final EditText editText = mTerminalToolbarViewPager.findViewById(R.id.terminal_toolbar_text_input);
-                if (editText != null) editText.requestFocus();
-            }
+            mActivity.updateTerminalInputFocus();
         }
 
     }

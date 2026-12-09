@@ -110,6 +110,8 @@ interface TermuxChromeCallbacks {
     fun onToggleAutocorrect()
     fun onTipsAndShortcuts()
     fun onOpenSettings()
+    fun onNewNativeTerminal()
+    fun onNewDebianTerminal()
     fun onNewTerminalTab()
     fun onSelectTab(item: ChromeTabItem)
     fun onCloseTab(item: ChromeTabItem)
@@ -422,15 +424,15 @@ private fun ChromeTabPill(
     callbacks: TermuxChromeCallbacks,
 ) {
     val palette = LocalWarpPalette.current
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(4.dp)
     val statusColor = when (item.status) {
         TermuxActivity.TAB_STATUS_PROCESSING -> palette.warning
         TermuxActivity.TAB_STATUS_FINISHED -> palette.success
         else -> palette.textMuted
     }
     val background = if (isActive) palette.surfaceElevated else palette.surface
-    val borderColor = if (isActive) MaterialTheme.colorScheme.primary else palette.borderSubtle
-    val borderWidth = if (isActive) 1.5.dp else 1.dp
+    val borderColor = palette.borderSubtle
+    val activeAccent = MaterialTheme.colorScheme.primary
     val kindLabel = stringResource(
         when (item.kind) {
             ChromeTabKind.TERMINAL -> R.string.tab_kind_terminal
@@ -469,6 +471,13 @@ private fun ChromeTabPill(
                 )
                 .drawWithContent {
                     drawContent()
+                    if (isActive) {
+                        val rule = 2.dp.toPx()
+                        drawRect(
+                            color = activeAccent,
+                            size = Size(size.width, rule),
+                        )
+                    }
                     if (item.status == TermuxActivity.TAB_STATUS_PROCESSING) {
                         val barHeight = 2.dp.toPx()
                         val fraction = item.progress.coerceIn(12, 100) / 100f
@@ -485,7 +494,7 @@ private fun ChromeTabPill(
                 },
             shape = shape,
             color = background,
-            border = BorderStroke(borderWidth, borderColor),
+            border = BorderStroke(1.dp, borderColor),
         ) {
             Row(
                 modifier = Modifier.padding(start = 9.dp, end = if (item.showClose) 5.dp else 9.dp),
@@ -682,6 +691,8 @@ private fun AddTabChip(callbacks: TermuxChromeCallbacks) {
             OutlinedMenuItems(
                 items = listOf(
                     stringResource(R.string.menu_new_terminal_tab) to callbacks::onNewTerminalTab,
+                    stringResource(R.string.robotix_debian_terminal) to callbacks::onNewDebianTerminal,
+                    stringResource(R.string.robotix_native_terminal) to callbacks::onNewNativeTerminal,
                     stringResource(R.string.menu_new_dev_browser_tab) to callbacks::onNewBrowserTab,
                     stringResource(R.string.toolbar_localhost) to callbacks::onOpenLocalhost,
                     stringResource(R.string.files_menu_description) to callbacks::onOpenFileManager,

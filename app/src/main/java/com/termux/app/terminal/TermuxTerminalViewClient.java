@@ -15,7 +15,6 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
-import android.widget.EditText;
 import android.widget.Toast;
 
 import java.io.File;
@@ -194,6 +193,12 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
 
 
     @Override
+    public void onTerminalTap(com.termux.view.TerminalView pane, MotionEvent event) {
+        mActivity.selectRawTerminalInput(pane);
+        onSingleTapUp(event);
+    }
+
+    @Override
     public void onSingleTapUp(MotionEvent e) {
         if (handleTapOnText(e)) {
             return;
@@ -209,6 +214,7 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
             }
             if (!KeyboardUtils.areDisableSoftKeyboardFlagsSet(mActivity)) {
                 com.termux.view.TerminalView tv = mActivity.getTerminalView();
+                if (!canCreateTerminalInputConnection(tv)) return;
                 boolean hadFocus = tv.hasFocus();
                 if (!hadFocus) {
                     tv.requestFocusFromTouch();
@@ -249,7 +255,12 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
 
     @Override
     public boolean isTerminalViewSelected() {
-        return mActivity.getTerminalToolbarViewPager() == null || mActivity.isTerminalViewSelected() || mActivity.getTerminalView().hasFocus();
+        return canCreateTerminalInputConnection(mActivity.getTerminalView());
+    }
+
+    @Override
+    public boolean canCreateTerminalInputConnection(com.termux.view.TerminalView pane) {
+        return pane != null && mActivity.getTerminalInputTarget() == pane;
     }
 
 
@@ -676,10 +687,11 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
                 KeyboardUtils.clearDisableSoftKeyboardFlags(mActivity);
                 if(mShowSoftKeyboardWithDelayOnce) {
                     mShowSoftKeyboardWithDelayOnce = false;
-                    mActivity.getTerminalView().postDelayed(getShowSoftKeyboardRunnable(), 500);
-                    mActivity.getTerminalView().requestFocus();
+                    mActivity.updateTerminalInputFocus();
+                    View target = mActivity.getTerminalInputTarget();
+                    if (target != null) target.postDelayed(() -> showKeyboardIfStillFocused(target), 500);
                 } else
-                    KeyboardUtils.showSoftKeyboard(mActivity, mActivity.getTerminalView());
+                    showKeyboardForFocusedInput();
             }
         }
         // If soft keyboard toggle behaviour is show/hide
@@ -712,7 +724,7 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
             mActivity.getPreferences().isSoftKeyboardEnabledOnlyIfNoHardware())) {
             Logger.logVerbose(LOG_TAG, "Maintaining disabled soft keyboard");
             KeyboardUtils.disableSoftKeyboard(mActivity, mActivity.getTerminalView());
-            mActivity.getTerminalView().requestFocus();
+            mActivity.updateTerminalInputFocus();
             noShowKeyboard = true;
             // Delay is only required if onCreate() is called like when Termux app is exited with
             // double back press, not when Termux app is switched back from another app and keyboard
@@ -733,7 +745,7 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
                 KeyboardUtils.setSoftKeyboardAlwaysHiddenFlags(mActivity);
 
                 KeyboardUtils.hideSoftKeyboard(mActivity, mActivity.getTerminalView());
-                mActivity.getTerminalView().requestFocus();
+                mActivity.updateTerminalInputFocus();
                 noShowKeyboard = true;
                 // Required to keep keyboard hidden on app startup
                 mShowSoftKeyboardIgnoreOnce = true;
@@ -751,49 +763,48 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
             // "Select URL" long press and returning to Termux app with back button. This
             // will also show keyboard even if it was closed before opening url. #2111
             Logger.logVerbose(LOG_TAG, "Requesting TerminalView focus and showing soft keyboard");
-            mActivity.getTerminalView().requestFocus();
+            mActivity.updateTerminalInputFocus();
             mActivity.getTerminalView().postDelayed(getShowSoftKeyboardRunnable(), 300);
         }
     }
 
     private Runnable getShowSoftKeyboardRunnable() {
         if (mShowSoftKeyboardRunnable == null) {
-            mShowSoftKeyboardRunnable = () -> {
-                KeyboardUtils.showSoftKeyboard(mActivity, mActivity.getTerminalView());
-            };
+            mShowSoftKeyboardRunnable = this::showKeyboardForRawTerminal;
         }
         return mShowSoftKeyboardRunnable;
     }
 
 
 
+    private void showKeyboardForFocusedInput() {
+        showKeyboardIfStillFocused(mActivity.getTerminalInputTarget());
+    }
+
+    public void showKeyboardForRawTerminal() {
+        showKeyboardIfStillFocused(mActivity.getTerminalView());
+    }
+
+    private void showKeyboardIfStillFocused(View target) {
+        if (target != null && target == mActivity.getTerminalInputTarget() && target.hasFocus() && target.hasWindowFocus()
+                && !KeyboardUtils.areDisableSoftKeyboardFlagsSet(mActivity)) {
+            KeyboardUtils.showSoftKeyboard(mActivity, target);
+        }
+    }
+
     public void installTerminalFocusListener(com.termux.view.TerminalView pane) {
-        pane.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override
-            public void onFocusChange(View view, boolean hasFocus) {
-                if (hasFocus) mActivity.onTerminalPaneFocused(pane);
-                else if (mActivity.getTerminalView() != pane) return;
-                // Force show soft keyboard if TerminalView or toolbar text input view has
-                // focus and close it if they don't
-                boolean textInputViewHasFocus = false;
-                final EditText textInputView =  mActivity.findViewById(R.id.terminal_toolbar_text_input);
-                if (textInputView != null) textInputViewHasFocus = textInputView.hasFocus();
-
-                if (hasFocus || textInputViewHasFocus) {
-                    if (mShowSoftKeyboardIgnoreOnce) {
-                        mShowSoftKeyboardIgnoreOnce = false; return;
-                    }
-                    Logger.logVerbose(LOG_TAG, "Showing soft keyboard on focus change");
-                } else {
-                    if (ViewUtils.isFloatingMultiWindow(mActivity) && !mActivity.hasWindowFocus()) {
-                        // Do not tear down the IME simply because another window took temporary focus in freeform mode
-                        return;
-                    }
-                    Logger.logVerbose(LOG_TAG, "Hiding soft keyboard on focus change");
-                }
-
-                KeyboardUtils.setSoftKeyboardVisibility(getShowSoftKeyboardRunnable(), mActivity, mActivity.getTerminalView(), hasFocus || textInputViewHasFocus);
+        pane.setOnFocusChangeListener((view, hasFocus) -> {
+            if (hasFocus) mActivity.onTerminalPaneFocused(pane);
+            if (mActivity.getTerminalInputTarget() != pane || mActivity.getTerminalView() != pane) {
+                pane.removeCallbacks(getShowSoftKeyboardRunnable());
+                return;
             }
+            if (hasFocus && mShowSoftKeyboardIgnoreOnce) {
+                mShowSoftKeyboardIgnoreOnce = false;
+                return;
+            }
+            if (!hasFocus && ViewUtils.isFloatingMultiWindow(mActivity) && !mActivity.hasWindowFocus()) return;
+            KeyboardUtils.setSoftKeyboardVisibility(getShowSoftKeyboardRunnable(), mActivity, pane, hasFocus);
         });
     }
 

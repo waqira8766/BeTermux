@@ -373,6 +373,8 @@ class TermuxSessionNavigationUiTest {
         override fun onToggleAutocorrect() = Unit
         override fun onTipsAndShortcuts() = Unit
         override fun onOpenSettings() = Unit
+        override fun onNewNativeTerminal() = Unit
+        override fun onNewDebianTerminal() = Unit
         override fun onNewTerminalTab() { newTerminalTabCalls++ }
         override fun onSelectTab(item: ChromeTabItem) { selectedTabs += item }
         override fun onCloseTab(item: ChromeTabItem) { closedTabs += item }

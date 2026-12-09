@@ -441,12 +441,13 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
         for (int i = 0; i < snaps.size(); i++) {
             SessionStatePersister.Snapshot s = snaps.get(i);
             try {
+                boolean debian = s.debian && RobotixEnvironment.isReady(this);
                 ExecutionCommand executionCommand = new ExecutionCommand(
                     TermuxShellManager.getNextShellId(),
-                    /* executablePath   */ null,   // default login shell
-                    /* arguments        */ null,
+                    /* executablePath   */ debian ? RobotixEnvironment.EXECUTABLE : null,
+                    /* arguments        */ debian ? RobotixEnvironment.loginArguments(this) : null,
                     /* stdin            */ null,
-                    /* workingDirectory */ (s.cwd == null || s.cwd.isEmpty())
+                    /* workingDirectory */ (debian || s.cwd == null || s.cwd.isEmpty())
                                             ? TermuxConstants.TERMUX_HOME_DIR_PATH
                                             : s.cwd,
                     Runner.TERMINAL_SESSION.getName(),
@@ -466,7 +467,7 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
                     }
                 }
 
-                if (newSession != null && s.resumeCommand != null && !s.resumeCommand.trim().isEmpty()) {
+                if (newSession != null && (!s.debian || debian) && s.resumeCommand != null && !s.resumeCommand.trim().isEmpty()) {
                     final String cmd = s.resumeCommand.trim();
                     final TermuxSession ts = newSession;
                     final int delay = 400 + (i * 250);
