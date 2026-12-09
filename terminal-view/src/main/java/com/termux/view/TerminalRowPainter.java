@@ -1,5 +1,6 @@
 package com.termux.view;
 
+import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -30,6 +31,24 @@ public final class TerminalRowPainter {
     public final int mFontLineSpacingAndAscent;
 
     private final float[] asciiMeasures = new float[127];
+
+    private static Typeface promptIcons;
+    private static boolean promptIconLoadAttempted;
+
+    static synchronized void loadPromptIcons(Context context) {
+        if (promptIconLoadAttempted) return;
+        promptIconLoadAttempted = true;
+        try {
+            promptIcons = Typeface.createFromAsset(context.getAssets(), "robotix/prompt-icons.ttf");
+        } catch (RuntimeException ignored) {
+            // Optional in hosts that embed the terminal module without packaged assets.
+        }
+    }
+
+    private static boolean isPromptIcon(int codePoint) {
+        return promptIcons != null && (codePoint == 0xf07b || codePoint == 0xe0a0
+            || codePoint == 0xf00c || codePoint == 0xf00d || codePoint == 0xf017 || codePoint == 0xe73c);
+    }
 
     public TerminalRowPainter(int textSize, Typeface typeface) {
         mTextSize = textSize;
@@ -95,10 +114,14 @@ public final class TerminalRowPainter {
             final boolean insideSelection = column >= selX1 && column <= selX2;
             final long style = lineObject.getStyle(column);
 
+            final boolean icon = isPromptIcon(codePoint);
+            if (icon) mTextPaint.setTypeface(promptIcons);
             final float measuredCodePointWidth = (codePoint < asciiMeasures.length)
                 ? asciiMeasures[codePoint]
                 : mTextPaint.measureText(line, currentCharIndex, charsForCodePoint);
-            final boolean fontWidthMismatch = Math.abs(measuredCodePointWidth / mFontWidth - codePointWcWidth) > 0.01;
+            if (icon) mTextPaint.setTypeface(mTypeface);
+            final boolean fontWidthMismatch = icon
+                || Math.abs(measuredCodePointWidth / mFontWidth - codePointWcWidth) > 0.01;
 
             if (style != lastRunStyle
                 || insideCursor != lastRunInsideCursor
@@ -230,12 +253,15 @@ public final class TerminalRowPainter {
             mTextPaint.setStrikeThruText(strikeThrough);
             mTextPaint.setColor(foreColor);
 
+            boolean icon = isPromptIcon(text[startCharIndex]);
+            if (icon) mTextPaint.setTypeface(promptIcons);
             canvas.drawTextRun(
                 text, startCharIndex, runWidthChars,
                 startCharIndex, runWidthChars,
                 left, y - mFontLineSpacingAndAscent,
                 false, mTextPaint
             );
+            if (icon) mTextPaint.setTypeface(mTypeface);
         }
 
         if (savedMatrix) canvas.restore();

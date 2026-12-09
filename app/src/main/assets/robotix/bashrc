@@ -1,7 +1,19 @@
 [ ! -r "$HOME/.bashrc" ] || . "$HOME/.bashrc"
 . "$ROBOTIX_DIR/common.sh"
 robotix_spin
-PS1='\[\e[36m\]\w\[\e[0m\] \$ '
+source "$ROBOTIX_DIR/prompt.sh"
+robotix_bash_prompt() {
+    local result=$?
+    robotix_prompt_context "$result" 0
+    local status_color=32
+    [ "$result" -eq 0 ] || status_color=31
+    PS1='\[\e[36m\] \w\[\e[0m\]\[\e[34m\]${robotix_prompt_git}\[\e[0m\]\[\e[33m\]${robotix_prompt_env}\[\e[0m\]  \[\e['"$status_color"'m\]${robotix_prompt_result}\[\e[0m\]  ❯ '
+    robotix_prompt_signal idle
+    return "$result"
+}
+shopt -s promptvars
+PROMPT_COMMAND=(robotix_bash_prompt "${PROMPT_COMMAND[@]}")
+
 . "$ROBOTIX_DIR/image.sh"
 robotix_enable_zsh() {
     apt-get update && apt-get install --no-install-recommends zsh chafa &&

@@ -22,26 +22,27 @@ autoload -Uz _correct_word
 zle -C robotix-correct-word complete-word _correct_word
 bindkey '^Xc' robotix-correct-word
 
-robotix_prompt() {
-    local result=$? line ref= dirty= active= exit_status=
-    if (( result != 0 )); then exit_status=" %F{red}[$result]%f"; fi
-    if [[ -n ${VIRTUAL_ENV:-} ]]; then
-        active=" ${VIRTUAL_ENV:t}"
-    fi
-    if (( $+commands[git] )); then
-        local details
-        details=$(GIT_OPTIONAL_LOCKS=0 git status --porcelain=v1 --branch --untracked-files=normal 2>/dev/null)
-        if [[ $details == '## '* ]]; then
-            line=${details%%$'\n'*}
-            ref=${line#'## '}
-            ref=${ref%%...*}
-            [[ $details == *$'\n'* ]] && dirty='*'
-            ref=" %F{cyan}${ref//\%/%%}$dirty%f"
-        fi
-    fi
-    PROMPT="%2~$ref${active//\%/%%}$exit_status %# "
+source "$ROBOTIX_DIR/prompt.sh"
+robotix_started=-1
+robotix_preexec() {
+    robotix_started=$SECONDS
+    robotix_prompt_signal busy
 }
-add-zsh-hook precmd robotix_prompt
+robotix_precmd() {
+    local result=$? elapsed=0
+    if (( robotix_started >= 0 )); then elapsed=$(( SECONDS - robotix_started )); fi
+    robotix_started=-1
+    robotix_prompt_context "$result" "$elapsed"
+    # Protect percent escapes in Git and venv names from zsh's prompt expansion.
+    robotix_prompt_git=${robotix_prompt_git//\%/%%}
+    robotix_prompt_env=${robotix_prompt_env//\%/%%}
+    local status_color=green
+    (( result == 0 )) || status_color=red
+    PROMPT='%F{cyan} %2~%f%F{blue}${robotix_prompt_git}%f%F{yellow}${robotix_prompt_env}%f  %F{'${status_color}'}${robotix_prompt_result}%f%F{yellow}${robotix_prompt_time}%f  ❯ '
+    robotix_prompt_signal idle
+}
+add-zsh-hook preexec robotix_preexec
+add-zsh-hook precmd robotix_precmd
 source "$ROBOTIX_DIR/common.sh"
 source "$ROBOTIX_DIR/image.sh"
 if [[ ${ROBOTIX_SUGGESTIONS:-1} == 1 ]]; then

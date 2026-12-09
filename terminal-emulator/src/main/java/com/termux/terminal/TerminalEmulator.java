@@ -191,6 +191,40 @@ public final class TerminalEmulator {
     private final java.util.Collection<InlineImage> mInlineImageView =
         java.util.Collections.unmodifiableCollection(mInlineImages);
 
+    public static final class RobotixRotor {
+        public final long row;
+        public final int column, width, height;
+
+        RobotixRotor(long row, int column, int width, int height) {
+            this.row = row;
+            this.column = column;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
+    private RobotixRotor mRobotixRotor;
+    private volatile boolean mRobotixPromptIdle;
+
+    public RobotixRotor getRobotixRotor() {
+        if (isAlternateBufferActive() || mRobotixRotor == null) return null;
+        return mRobotixRotor.row >= getOldestRetainedAbsoluteRow() ? mRobotixRotor : null;
+    }
+
+    public boolean isRobotixPromptIdle() { return mRobotixPromptIdle; }
+
+    public void pauseRobotixRotor() { mRobotixPromptIdle = false; }
+
+    private void clearRobotixRotorArea(int x, int y, int width, int height) {
+        RobotixRotor rotor = mRobotixRotor;
+        if (rotor == null || isAlternateBufferActive()) return;
+        long row = getTotalTranscriptRows() + y;
+        if (width > 0 && height > 0 && row < rotor.row + rotor.height && row + height > rotor.row
+                && x < rotor.column + rotor.width && x + width > rotor.column) {
+            mRobotixRotor = null;
+        }
+    }
+
     private static final int MAX_KITTY_CHUNK = 8192;
     private static final int MAX_KITTY_DATA = 950000;
     private final StringBuilder mApc = new StringBuilder();
@@ -459,6 +493,7 @@ public final class TerminalEmulator {
         if (mColumns != columns) {
             // Image rectangles cannot follow text reflow across a column change.
             mInlineImages.clear();
+            mRobotixRotor = null;
             mKittyData = null;
         }
         if (mRows != rows) {
@@ -2363,6 +2398,9 @@ public final class TerminalEmulator {
                     }
                 }
                 break;
+            case 777:
+                handleRobotixOSC(textParameter);
+                break;
             case 1337: // iTerm-style inline File. Small single-sequence images only.
                 handleInlineImage(textParameter);
                 break;
@@ -2374,6 +2412,31 @@ public final class TerminalEmulator {
                 break;
         }
         finishSequence();
+    }
+
+    private void handleRobotixOSC(String value) {
+        if (isAlternateBufferActive()) return;
+        if ("robotix-idle".equals(value)) {
+            mRobotixPromptIdle = true;
+        } else if ("robotix-busy".equals(value)) {
+            pauseRobotixRotor();
+        } else if (value.startsWith("robotix-rotor;")) {
+            String[] parts = value.split(";");
+            if (parts.length != 5) return;
+            try {
+                int offset = Integer.parseInt(parts[1]);
+                int column = Integer.parseInt(parts[2]);
+                int width = Integer.parseInt(parts[3]);
+                int height = Integer.parseInt(parts[4]);
+                long first = getTotalTranscriptRows() + mCursorRow - offset;
+                if (height <= 0 || height > 29 || offset < height || offset > 64
+                        || column < 0 || width <= 0 || width > 68 || column > mColumns - width
+                        || first < getOldestRetainedAbsoluteRow()) return;
+                mRobotixRotor = new RobotixRotor(first, column, width, height);
+            } catch (NumberFormatException ignored) {
+                // Unknown or invalid OSC geometry has no effect.
+            }
+        }
     }
 
     private void handleInlineImage(String parameter) {
@@ -2486,6 +2549,7 @@ public final class TerminalEmulator {
     }
 
     private void blockClear(int sx, int sy, int w, int h) {
+        clearRobotixRotorArea(sx, sy, w, h);
         if (w > 0 && h > 0 && !isAlternateBufferActive() && !mInlineImages.isEmpty()) {
             long from = getTotalTranscriptRows() + sy;
             mInlineImages.removeIf(image -> image.row < from + h && image.row + image.lines > from
@@ -2818,6 +2882,8 @@ public final class TerminalEmulator {
         // so was mCursorCol changed after the offsetDueToCombiningChar conditional by another thread?
         // TODO: Check if there are thread synchronization issues with mCursorCol and mCursorRow, possibly causing others bugs too.
         if (column < 0) column = 0;
+        clearRobotixRotorArea(column, mCursorRow,
+            mInsertMode ? mRightMargin - column : Math.max(1, displayWidth), 1);
         mScreen.setChar(column, mCursorRow, codePoint, getStyle());
 
         if (autoWrap && displayWidth > 0)
@@ -2867,6 +2933,8 @@ public final class TerminalEmulator {
 
     /** Reset terminal state so user can interact with it regardless of present state. */
     public void reset() {
+        mRobotixRotor = null;
+        pauseRobotixRotor();
         mInlineImages.clear();
         mKittyStored.clear();
         mKittyData = null;

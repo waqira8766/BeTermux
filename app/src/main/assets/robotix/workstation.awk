@@ -6,7 +6,7 @@ function pad(n, mark,    result,i) {
 }
 function strip(str) { gsub(/[[:cntrl:]]/, "", str); return str }
 function text(str, max) { return substr(strip(str), 1, max) }
-function line(str) { printf "%s%s%s[K\r\n", str, reset, esc }
+function line(str) { printf "%s%s%s[K\r\n", str, reset, esc; printed++ }
 function rule(n) { return muted pad(n, "─") reset }
 function fields(label, value, width,    gap) {
     gap = width - length(label) - length(value)
@@ -127,7 +127,8 @@ function compact_details(width) {
     line(fact("Architecture",arch,width))
     line(fact("Host uptime",uptime,width))
 }
-function draw(frame, active,    i,last, caption) {
+function draw(frame,    i,last, caption,top) {
+    printed = 0
     if (columns < 38 || small) line(bright "ROBOTIX" reset accent " / SYSTEM WORKSTATION")
     else {
         for (i = 0; i < 3; i++) line(bright logo[i])
@@ -137,25 +138,29 @@ function draw(frame, active,    i,last, caption) {
     caption = art_width " x " art_height " cells"
     if (wide) {
         line(fields("ROTOR RENDER","ASCII / 3D",plot_width) "   " bright "RESOURCES" reset)
+        top = printed + 1
         for (i = 0; i <= art_height + 1 || i < 16; i++) {
             if (i == art_height + 1) last = rule(plot_width)
             else if (i <= art_height) last = plot_line(i, frame)
             else last = pad(plot_width," ")
             line(last "   " detail(i+1,metric_width,0))
         }
-        line(muted caption reset pad(plot_width-length(caption)-13," ") accent (active ? "Spinning up" : "Rotor parked"))
+        line(muted caption reset pad(plot_width-length(caption)-13," ") accent (motion == "1" && !simple ? "Idle rotor" : "Rotor parked"))
     } else {
         line(fields("ROTOR RENDER","ASCII / 3D",columns))
+        top = printed + 1
         for (i = 0; i <= art_height; i++) line(plot_line(i,frame))
         line(rule(plot_width))
         if (small) compact_details(columns)
         else {
-            line(fields(caption,active ? "Spinning up" : "Rotor parked", columns))
+            line(fields(caption,motion == "1" && !simple ? "Idle rotor" : "Rotor parked", columns))
             line(bright "RESOURCES")
             for (i = 1; i <= 16; i++) if (detail(i,columns,1) != "") line(detail(i,columns,1))
         }
     }
     line(rule(columns))
+    if (motion == "1" && !simple)
+        printf "%s]777;robotix-rotor;%d;%d;%d;%d%s\\", esc, printed-top, 1+int((plot_width-art_width-2)/2), art_width, art_height, esc
 }
 BEGIN {
     esc = sprintf("%c",27)
@@ -209,24 +214,7 @@ BEGIN {
 END {
     if (columns < 28 || lines < 14) exit
     sample_cpu()
-    # Use the alternate buffer only while animating. The parked result is emitted into scrollback.
-    # On short terminals, use the maximum board height to decide whether an animated redraw can fit.
-    board = graph_height() + (small ? 10 : 22)
-    if (wide) board = (graph_height() > 16 ? graph_height() : 16) + (small ? 5 : 8)
-    if (motion == "1" && board < lines) {
-        printf "%s[?1049h",esc
-        for (frame = 0; frame < 18; frame++) {
-            if (frame) sample_cpu()
-            printf "%s[H",esc
-            draw(frame,1)
-            fflush()
-            system("sleep 0.08")
-        }
-        sample_cpu()
-        printf "%s[?1049l",esc
-    } else {
-        system("sleep 0.08")
-        sample_cpu()
-    }
-    draw(17,0)
+    system("sleep 0.08")
+    sample_cpu()
+    draw(17)
 }

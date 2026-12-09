@@ -19,11 +19,6 @@ robotix_render() (
     robotix_machine=$(uname -m 2>/dev/null) || robotix_machine=
     robotix_kernel=$(uname -r 2>/dev/null) || robotix_kernel=
     robotix_cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null) || robotix_cores=
-    # An interrupted animation must return the terminal to its primary screen.
-    if [ "$1" = 1 ]; then
-        trap 'printf "\033[?1049l"; exit 130' INT
-        trap 'printf "\033[?1049l"; exit 143' TERM
-    fi
     LC_ALL=C awk -v cols="$robotix_cols" -v lines="$robotix_rows" -v motion="$1" \
         -v os="$robotix_os" -v kernel="$robotix_kernel" -v arch="$robotix_machine" \
         -v cores="$robotix_cores" -v disk="$robotix_disk" -v simple="${NO_COLOR+x}" \

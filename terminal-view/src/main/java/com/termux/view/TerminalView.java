@@ -143,6 +143,7 @@ public final class TerminalView extends View {
 
     public TerminalView(Context context, AttributeSet attributes) { // NO_UCD (unused code)
         super(context, attributes);
+        TerminalRowPainter.loadPromptIcons(context);
         setFocusable(true);
         setFocusableInTouchMode(true);
         mGestureRecognizer = new GestureAndScaleRecognizer(context, new GestureAndScaleRecognizer.Listener() {
@@ -1162,6 +1163,55 @@ public final class TerminalView extends View {
         }
     }
 
+    private static final long ROBOTIX_FRAME_INTERVAL_MS = 160;
+    private final RobotixRotorAnimation mRobotixRotor = new RobotixRotorAnimation();
+    private boolean mRobotixForeground;
+    private boolean mRobotixFramePending;
+    private final Runnable mRobotixFrame = () -> {
+        mRobotixFramePending = false;
+        if (canAnimateRobotix()) {
+            mRobotixRotor.advance();
+            invalidate();
+        }
+    };
+
+    private boolean canAnimateRobotix() {
+        if (!mRobotixForeground || !isAttachedToWindow() || !isShown() || !hasWindowFocus()
+                || !hasFocus() || getWindowVisibility() != VISIBLE || mTopRow != 0 || isSelectingText()
+                || mEmulator == null || mEmulator.getRobotixRotor() == null || !mEmulator.isRobotixPromptIdle()) {
+            return false;
+        }
+        android.os.PowerManager power = getContext().getSystemService(android.os.PowerManager.class);
+        return power == null || !power.isPowerSaveMode();
+    }
+
+    private void cancelRobotixFrame() {
+        if (mRobotixFramePending) {
+            removeCallbacks(mRobotixFrame);
+            mRobotixFramePending = false;
+        }
+    }
+
+    public void setRobotixForeground(boolean foreground) {
+        mRobotixForeground = foreground;
+        if (foreground) invalidate();
+        else cancelRobotixFrame();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) invalidate();
+        else cancelRobotixFrame();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) invalidate();
+        else cancelRobotixFrame();
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         if (mEmulator == null) {
@@ -1173,8 +1223,25 @@ public final class TerminalView extends View {
                 mTextSelectionCursorController.getSelectors(sel);
             }
 
+            boolean rotor = !isSelectingText() && mRobotixRotor.prepare(getContext(), mEmulator, mRenderer, mTopRow);
+            if (rotor) {
+                canvas.save();
+                mRobotixRotor.excludeCells(canvas);
+            }
             mRenderer.render(mEmulator, canvas, mTopRow, sel[0], sel[1], sel[2], sel[3]);
+            if (rotor) {
+                canvas.restore();
+                mRobotixRotor.draw(canvas, mEmulator, mRenderer);
+            }
 
+            if (rotor && canAnimateRobotix()) {
+                if (!mRobotixFramePending) {
+                    mRobotixFramePending = true;
+                    postDelayed(mRobotixFrame, ROBOTIX_FRAME_INTERVAL_MS);
+                }
+            } else {
+                cancelRobotixFrame();
+            }
             drawInlineImages(canvas);
             // render the text selection handles
             renderTextSelection();
@@ -1599,6 +1666,7 @@ public final class TerminalView extends View {
 
     @Override
     protected void onDetachedFromWindow() {
+        cancelRobotixFrame();
         super.onDetachedFromWindow();
 
         if (mTextSelectionCursorController != null) {
