@@ -1,3 +1,5 @@
+[[ $- == *i* && ${_raquaza_bash_loaded:-0} == 0 ]] || return 0
+_raquaza_bash_loaded=1
 [ ! -r "$HOME/.bashrc" ] || . "$HOME/.bashrc"
 . "$ROBOTIX_DIR/common.sh"
 raquaza
@@ -11,7 +13,13 @@ robotix_bash_prompt() {
     return "$result"
 }
 shopt -s promptvars
-PROMPT_COMMAND=(robotix_bash_prompt "${PROMPT_COMMAND[@]}")
+# Retain previous hooks and install only one RAQUAZA prompt handler.
+raquaza_previous_hooks=()
+for raquaza_hook in "${PROMPT_COMMAND[@]}"; do
+    [[ -z $raquaza_hook || $raquaza_hook == robotix_bash_prompt ]] || raquaza_previous_hooks+=("$raquaza_hook")
+done
+PROMPT_COMMAND=(robotix_bash_prompt "${raquaza_previous_hooks[@]}")
+unset raquaza_previous_hooks raquaza_hook
 
 . "$ROBOTIX_DIR/image.sh"
 robotix_enable_zsh() {

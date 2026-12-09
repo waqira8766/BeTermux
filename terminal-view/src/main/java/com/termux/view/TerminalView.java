@@ -141,6 +141,20 @@ public final class TerminalView extends View {
 
     private static final String LOG_TAG = "TerminalView";
 
+    private static Typeface sBundledTypeface;
+
+    public static synchronized Typeface bundledTypeface(Context context) {
+        if (sBundledTypeface == null) {
+            try {
+                sBundledTypeface = Typeface.createFromAsset(context.getAssets(), "robotix/terminal-mono.ttf");
+            } catch (RuntimeException ignored) {
+                sBundledTypeface = Typeface.MONOSPACE;
+            }
+        }
+        return sBundledTypeface;
+    }
+
+
     public TerminalView(Context context, AttributeSet attributes) { // NO_UCD (unused code)
         super(context, attributes);
         setFocusable(true);
@@ -590,7 +604,7 @@ public final class TerminalView extends View {
     }
 
     public void setTextSize(int textSize) {
-        mRenderer = new TerminalRenderer(textSize, mRenderer == null ? Typeface.MONOSPACE : mRenderer.mTypeface);
+        mRenderer = new TerminalRenderer(textSize, mRenderer == null ? bundledTypeface(getContext()) : mRenderer.mTypeface);
         updateSize();
     }
 

@@ -2,19 +2,25 @@ function read_host(    line,at,key) {
     while ((getline line < host) > 0) {
         at=index(line,"\t")
         key=substr(line,1,at-1)
-        if (at > 1 && !(key in fields)) order[++count]=key
         if (at > 1) fields[key]=substr(line,at+1)
     }
     close(host)
 }
 function field(key) { return key in fields ? fields[key] : "N/A" }
 function section(label) { return gold label reset }
+function group(title, labels,   keys,n,i) {
+    print ""
+    print section(title)
+    n=split(labels,keys,"|")
+    for (i=1;i<=n;i++) print item(keys[i],field(keys[i]))
+}
 function item(label, value) { return dim sprintf("%-17s ",label) reset (value == "" ? "N/A" : value) }
 function repeat(n,c,   s,i) { for (i=0;i<n;i++) s=s c; return s }
-function meter(value,total,   n) {
+function meter(value,total,   n,width) {
     if (!(total>0)) return "N/A"
-    n=int(20*value/total+.5)
-    return green repeat(n,"▰") dim repeat(20-n,"▰") reset sprintf(" %3.0f%%",100*value/total)
+    width=columns>8 && columns<28 ? columns-7 : 20
+    n=int(width*value/total+.5)
+    return green repeat(n,"█") dim repeat(width-n,"░") reset sprintf(" %3.0f%%",100*value/total)
 }
 function gib(value) { return sprintf("%.1f GiB",value/1048576) }
 function usage(used,total) { return total>0 ? gib(used) " / " gib(total) : "N/A" }
@@ -53,50 +59,71 @@ function cpu(   line,a,i,total,idle,delta) {
     }
     close("/proc/stat")
 }
-function dashboard(   file,wide,pad,art,i,n,safe) {
-    wide=columns>=91
-    file=assets (wide ? "/dragon-wide.ansi" : "/dragon-small.ansi")
+# Under LC_ALL=C, count only leading UTF-8 bytes. Preserve complete glyphs.
+function fit(value,width,   pos,ch,cells) {
+    for (pos=1;pos<=length(value);pos++) {
+        ch=substr(value,pos,1)
+        if (ch !~ /[\200-\277]/ && ++cells > width) return substr(value,1,pos-1)
+    }
+    return value
+}
+function datum(label,value,width,   visible) {
+    visible=label == "" ? 0 : 15
+    return dim sprintf("%-*s",visible,label) reset fit(value,width-visible)
+}
+function dashboard(   file,wide,art,i,n,artWidth,rightSpace) {
+    wide=columns>=76
+    if (columns>=133 && rows>=56) { artWidth=72; file="/dragon-large.ansi" }
+    else if (columns>=106 && rows>=46) { artWidth=58; file="/dragon-wide.ansi" }
+    else if ((columns>=87 || (columns>=46 && columns<76)) && rows>=34) { artWidth=44; file="/dragon-medium.ansi" }
+    else { artWidth=30; file="/dragon-small.ansi" }
+    file=assets file
+    rightSpace=wide ? columns-artWidth-5 : columns-1
     if (columns >= 55) {
         print green "█▀▀▀▄  ▄▀▀▀▄  ▄▀▀▀▄  █   █  ▄▀▀▀▄  ▀▀▀█▀  ▄▀▀▀▄" reset
         print green "█▀█▀   █▀▀▀█  █ ▄ █  █   █  █▀▀▀█   ▄▀    █▀▀▀█" reset
         print green "█  ▀▄  █   █  ▀▄▄▀▄  ▀▄▄▄▀  █   █  █▄▄▄▄  █   █" reset
         print gold "RAQUAZA" reset "  " dim "│  LINUX WORKSTATION" reset
     } else {
-        print green "R A Q U A Z A" reset "  " dim "│  LINUX WORKSTATION" reset
+        print green "R A Q U A Z A" reset "  " dim fit("│  LINUX WORKSTATION",columns-16) reset
     }
-    print dim repeat(columns>100?100:columns-1,"─") reset
-    d[++n]=section("SYSTEM")
-    d[++n]=item("Device",field("Device"))
-    d[++n]=item("Android",field("Android"))
-    d[++n]=item("Linux",os)
-    d[++n]=item("Environment",guest!=""?"PRoot":"Native")
-    d[++n]=item("Host kernel",field("Host kernel"))
-    d[++n]=item("Uptime",uptime)
-    d[++n]=item("Display",field("Display"))
-    d[++n]=section("RESOURCES")
-    d[++n]=item("CPU",cpuValue!=""?cpuValue:field("CPU load"))
-    d[++n]=item("Memory",usage(used,ram))
-    d[++n]=item("",meter(used,ram))
-    d[++n]=item("Storage",usage(storageUsed,storage))
-    d[++n]=item("",meter(storageUsed,storage))
-    d[++n]=item("GPU",field("GPU model") " · " field("GPU load"))
-    d[++n]=item("Battery",field("Battery"))
-    d[++n]=item("Connection",field("Connection"))
-    d[++n]=item("Shell",shell)
+    print dim repeat(columns-1,"─") reset
+    d[++n]=section("IDENTITY")
+    d[++n]=datum("Device",field("Device"),rightSpace)
+    d[++n]=datum("Android",field("Android"),rightSpace)
+    d[++n]=datum("Distribution",os,rightSpace)
+    d[++n]=datum("Environment",guest!=""?"Debian / PRoot":"Native",rightSpace)
+    d[++n]=datum("Host kernel",field("Host kernel"),rightSpace)
+    d[++n]=datum("Uptime",uptime,rightSpace)
+    d[++n]=datum("Display",field("Display"),rightSpace)
+    d[++n]=""
+    d[++n]=section("COMPUTE")
+    d[++n]=datum("SoC",field("SoC"),rightSpace)
+    d[++n]=datum("CPU load",cpuValue!=""?cpuValue:field("CPU load"),rightSpace)
+    d[++n]=datum("GPU",field("GPU model") " · " field("GPU load"),rightSpace)
+    d[++n]=""
+    d[++n]=section("CAPACITY")
+    d[++n]=datum("Memory",usage(used,ram),rightSpace)
+    d[++n]=meter(used,ram)
+    d[++n]=datum("Storage",usage(storageUsed,storage),rightSpace)
+    d[++n]=meter(storageUsed,storage)
+    d[++n]=""
+    d[++n]=section("SESSION")
+    d[++n]=datum("Battery",field("Battery"),rightSpace)
+    d[++n]=datum("Network",field("Connection"),rightSpace)
+    d[++n]=datum("Shell",shell,rightSpace)
     i=0
     if (columns>=32 && (mode!="live" || wide)) {
         while ((getline art < file)>0) {
             if (mono) gsub(/\033\[[0-9;]*m/,"",art)
             if (wide) {
-                safe=art; gsub(/\033\[[0-9;]*m/,"",safe)
-                # Each cached row has exactly 44 screen cells.
-                printf "%s%s  %s\033[K\n",art,reset,d[++i]
+                printf "%s%s    %s\033[K\n",art,reset,d[++i]
             } else print art reset
         }
     }
     close(file)
-    while (i<n) print (wide?repeat(46," "):"") d[++i] "\033[K"
-    print dim "raquaza specs  ·  raquaza live  ·  raquaza help" reset
+    while (i<n) print (wide?repeat(artWidth+4," "):"") d[++i] "\033[K"
+    print dim fit("raquaza specs  ·  raquaza live  ·  raquaza help",columns-1) reset
 }
 BEGIN {
     e=sprintf("%c",27)
@@ -113,6 +140,7 @@ BEGIN {
             printf "%s[H%s[2J",e,e
             print section("RAQUAZA  /  LIVE")
             print item("CPU load",cpuValue!=""?cpuValue:"N/A")
+            print item("GPU / host sample",field("GPU load") " · " field("Host sample"))
             print item("Memory",usage(used,ram))
             print item("",meter(used,ram))
             print item("Storage",usage(storageUsed,storage))
@@ -133,24 +161,46 @@ BEGIN {
         print item("Shell",shell)
         print item("System uptime",uptime)
         print item("Session uptime",started>0 ? (systime()-started) " s" : "N/A")
-        for(i=1;i<=count;i++) print item(order[i],fields[order[i]])
+        print item("Host sample",field("Host sample"))
+        group("DEVICE", "Device|Android|Host kernel|Architecture|Display")
+        group("PROCESSOR", "SoC|CPU model|CPU part IDs|CPU cores|CPU clusters|CPU load|CPU load source|App CPU|Per-core load|CPU MHz current / max|CPU temperature")
+        group("GRAPHICS", "GPU model|GPU manufacturer|GPU architecture|GPU load|GPU load source|GPU MHz current / max|GPU temperature|OpenGL ES|Vulkan|Graphics driver")
+        group("POWER", "Battery|Battery temperature|Battery voltage|Battery power|Thermal status")
+        group("CONNECTIVITY", "Connection|Wi-Fi signal|Network rate")
+        group("ANDROID CAPACITY", "RAM|Android storage")
+        print ""
+        print section("LINUX CAPACITY")
     }
     if (mode=="specs"||mode=="cpu") {
-        print item("CPU load",cpuValue!=""?cpuValue:field("CPU load"))
-        split("SoC|Architecture|CPU cores|CPU clusters|Per-core load|CPU MHz current / max|CPU temperature",keys,"|")
-        if (mode=="cpu") for(i=1;i<=7;i++) print item(keys[i],field(keys[i]))
+        print item("Linux CPU load",cpuValue!=""?cpuValue:"N/A")
+        if (mode=="cpu")
+            group("ANDROID HOST", "SoC|CPU model|CPU part IDs|Architecture|CPU cores|CPU clusters|CPU load source|App CPU|Per-core load|CPU MHz current / max|CPU temperature")
     }
     if (mode=="gpu") {
-        split("GPU model|GPU manufacturer|GPU architecture|GPU load|GPU MHz current / max|GPU temperature|OpenGL ES|Vulkan|Graphics driver",keys,"|")
-        for(i=1;i<=9;i++) print item(keys[i],field(keys[i]))
+        group("ANDROID HOST", "GPU model|GPU manufacturer|GPU architecture|GPU load|GPU load source|GPU MHz current / max|GPU temperature|OpenGL ES|Vulkan|Graphics driver")
     }
     if (mode=="specs"||mode=="ram") {
         print item("RAM",usage(used,ram))
         print item("RAM available",ram?gib(memory["MemAvailable:"]):"N/A")
         print item("",meter(used,ram))
         print item("Swap",memory["SwapTotal:"]==0 && ("SwapTotal:" in memory)?"Disabled":usage(memory["SwapTotal:"]-memory["SwapFree:"],memory["SwapTotal:"]))
-        while ((getline line < "/proc/swaps")>0) if (line ~ /zram/) print item("ZRAM",line)
+        while ((getline line < "/proc/swaps")>0) if (line ~ /zram/) {
+            split(line, swap)
+            print item("ZRAM swap", swap[1] " · " usage(swap[4],swap[3]))
+            device=swap[1]
+            sub(/^.*\//,"",device)
+            if (device ~ /^zram[0-9]+$/) {
+                stats="/sys/block/" device "/mm_stat"
+                if ((getline compressed < stats)>0) {
+                    split(compressed, mm)
+                    if (mm[3] ~ /^[0-9]+$/) print item("ZRAM physical",gib(mm[3]/1024))
+                }
+                close(stats)
+            }
+            zram=1
+        }
         close("/proc/swaps")
+        if (!zram) print item("ZRAM swap","N/A")
         print item("Storage",usage(storageUsed,storage))
         print item("Storage free",storage?gib(storageFree):"N/A")
         print item("",meter(storageUsed,storage))

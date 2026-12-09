@@ -24,6 +24,7 @@ internal data class HardwareSample(
 
 internal class RaquazaHardware(private val context: Context) {
     private var cpuBaseline = emptyMap<String, Pair<Long, Long>>()
+    private var previousAppCpu: Pair<Long, Long>? = null
     private var previousTraffic: Triple<Long, Long, Long>? = null
 
     fun collect(publish: Boolean = false, probeGraphics: Boolean = false): HardwareSample {
@@ -36,8 +37,14 @@ internal class RaquazaHardware(private val context: Context) {
         val used = (mem.totalMem - mem.availMem).coerceAtLeast(0)
         val ram = if (mem.totalMem > 0) (100.0 * used / mem.totalMem).roundToInt() else null
         val gpuRoot = "/sys/class/kgsl/kgsl-3d0"
-        val gpu = read("$gpuRoot/gpu_busy_percentage")?.substringBefore(' ')?.trimEnd('%')
+        val directGpu = read("$gpuRoot/gpu_busy_percentage")?.substringBefore(' ')?.trimEnd('%')
             ?.toIntOrNull()?.takeIf { it in 0..100 }
+        val gpu = directGpu ?: gpuBusyInterval(read("$gpuRoot/gpubusy"))
+        val gpuSource = when {
+            directGpu != null -> "KGSL gpu_busy_percentage"
+            gpu != null -> "KGSL gpubusy interval"
+            else -> "N/A"
+        }
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 0) ?: 0
@@ -60,6 +67,12 @@ internal class RaquazaHardware(private val context: Context) {
             else -> "Other"
         }
         val now = SystemClock.elapsedRealtime()
+        val appCpuNow = android.os.Process.getElapsedCpuTime()
+        val appCpu = previousAppCpu?.let { (time, value) ->
+            if (now > time && appCpuNow >= value) format("%.1f%% of one core", 100.0 * (appCpuNow - value) / (now - time))
+            else null
+        }
+        previousAppCpu = now to appCpuNow
         val rx = TrafficStats.getTotalRxBytes()
         val tx = TrafficStats.getTotalTxBytes()
         val rates = previousTraffic?.let { (time, oldRx, oldTx) ->
@@ -95,6 +108,14 @@ internal class RaquazaHardware(private val context: Context) {
         val voltage = battery?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)?.takeIf { it > 0 }
         val current = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         val graphics = if (probeGraphics) identifyGraphics() else graphicsInfo.orEmpty()
+        val cpuInfo = read("/proc/cpuinfo").orEmpty().lineSequence().mapNotNull {
+            val separator = it.indexOf(':')
+            if (separator < 0) null else it.substring(0, separator).trim() to it.substring(separator + 1).trim()
+        }.toList()
+        val cpuModel = cpuInfo.firstOrNull { (key, _) -> key in setOf("model name", "Hardware", "Processor") }?.second
+        val cpuParts = cpuInfo.filter { it.first == "CPU part" }.map { it.second }.distinct().joinToString(", ")
+        val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val disk = android.os.StatFs(context.filesDir.path)
         val details = linkedMapOf(
             "Device" to "${Build.MANUFACTURER} ${Build.MODEL}",
             "Android" to Build.VERSION.RELEASE,
@@ -106,7 +127,11 @@ internal class RaquazaHardware(private val context: Context) {
             "CPU clusters" to (File("/sys/devices/system/cpu/cpufreq").listFiles().orEmpty()
                 .filter { it.name.startsWith("policy") }.sortedBy { it.name }
                 .mapNotNull { read("${it.path}/related_cpus") }.joinToString(" | ").ifEmpty { "N/A" }),
+            "CPU model" to (cpuModel ?: "N/A"),
+            "CPU part IDs" to cpuParts.ifEmpty { "N/A" },
             "CPU load" to percent(activity["cpu"]),
+            "CPU load source" to (if (readings.containsKey("cpu")) "/proc/stat" else "N/A"),
+            "App CPU" to (appCpu ?: "N/A"),
             "Per-core load" to activity.filterKeys { it != "cpu" }.entries.joinToString(" · ") { "${it.key}: ${percent(it.value)}" }.ifEmpty { "N/A" },
             "CPU MHz current / max" to frequencies.ifEmpty { "N/A" },
             "CPU temperature" to thermal("cpu", "cpuss"),
@@ -114,6 +139,7 @@ internal class RaquazaHardware(private val context: Context) {
             "GPU manufacturer" to (graphics["vendor"] ?: "N/A"),
             "GPU architecture" to "N/A",
             "GPU load" to percent(gpu),
+            "GPU load source" to gpuSource,
             "GPU MHz current / max" to "${mhz(read("$gpuRoot/gpuclk"), 1000000)} / ${mhz(read("$gpuRoot/max_gpuclk"), 1000000)}",
             "GPU temperature" to thermal("gpu"),
             "OpenGL ES" to activityManager.deviceConfigurationInfo.glEsVersion,
@@ -121,7 +147,13 @@ internal class RaquazaHardware(private val context: Context) {
                 "${it ushr 22}.${(it ushr 12) and 1023}.${it and 4095}"
             } ?: "N/A"),
             "Graphics driver" to (graphics["version"] ?: read("$gpuRoot/device/uevent")?.lineSequence()?.firstOrNull { it.startsWith("DRIVER=") }?.substringAfter('=') ?: "N/A"),
-            "RAM" to "${gib(used)} / ${gib(mem.totalMem)} · ${gib(mem.availMem)} available",
+            "RAM" to "${gib(used)} / ${gib(mem.totalMem)} · ${gib(mem.availMem)} available · ${percent(ram)} used",
+            "Android storage" to "${gib(disk.totalBytes - disk.freeBytes)} / ${gib(disk.totalBytes)} · ${gib(disk.availableBytes)} available",
+            "Thermal status" to (if (Build.VERSION.SDK_INT >= 29) when (power.currentThermalStatus) {
+                0 -> "None"; 1 -> "Light"; 2 -> "Moderate"; 3 -> "Severe"
+                4 -> "Critical"; 5 -> "Emergency"; 6 -> "Shutdown"
+                else -> "N/A"
+            } else "N/A"),
             "Battery" to "${if (level >= 0 && scale > 0) percent(100 * level / scale) else "N/A"} · $status",
             "Battery temperature" to (battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)?.takeUnless { it == Int.MIN_VALUE }?.let { format("%.1f °C", it / 10.0) } ?: "N/A"),
             "Battery voltage" to (voltage?.let { format("%.2f V", it / 1000.0) } ?: "N/A"),
@@ -199,6 +231,13 @@ internal class RaquazaHardware(private val context: Context) {
             if (fields.size < 6 || !fields[0].matches(Regex("cpu[0-9]*"))) return null
             val values = fields.drop(1).take(8).map { it.toLongOrNull() ?: return null }
             return fields[0] to (values.sum() to (values[3] + values[4]))
+        }
+        internal fun gpuBusyInterval(value: String?): Int? {
+            val counts = value?.trim()?.split(Regex("\\s+")) ?: return null
+            if (counts.size != 2) return null
+            val busy = counts[0].toLongOrNull() ?: return null
+            val total = counts[1].toLongOrNull() ?: return null
+            return if (total > 0 && busy in 0..total) (100.0 * busy / total).roundToInt() else null
         }
         internal fun utilization(old: Pair<Long, Long>?, current: Pair<Long, Long>): Int? {
             if (old == null) return null

@@ -63,6 +63,15 @@ class TermuxToolbarUiTest {
         val filesX = composeRule.onNodeWithContentDescription("Files").fetchSemanticsNode().boundsInRoot.left
         val moreX = composeRule.onNodeWithContentDescription("More Options").fetchSemanticsNode().boundsInRoot.left
 
+        val monitor = composeRule.onNodeWithContentDescription("Performance monitor")
+        val monitorX = monitor.fetchSemanticsNode().boundsInRoot.left
+        assertTrue(drawerX < monitorX && monitorX < keysX)
+        monitor.performClick()
+        composeRule.onNodeWithText("Performance").assertIsDisplayed()
+        composeRule.onNodeWithText("Toolbar readout").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").performClick()
+        composeRule.onNodeWithText("Performance").assertDoesNotExist()
+
         assertTrue(drawerX < keysX)
         assertTrue(keysX < localhostX)
         assertTrue(localhostX < filesX)

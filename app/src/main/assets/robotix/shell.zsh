@@ -1,4 +1,9 @@
 [[ -o interactive ]] || return 0
+[[ ${_raquaza_zsh_loaded:-0} == 0 ]] || return 0
+typeset -g _raquaza_zsh_loaded=1
+# The startup dashboard and command output already use explicit line endings.
+unsetopt prompt_sp
+RPROMPT= RPS2=
 autoload -Uz add-zsh-hook compinit
 zmodload zsh/complist
 HISTFILE=${HISTFILE:-$HOME/.zsh_history}
@@ -37,6 +42,7 @@ robotix_precmd() {
     robotix_prompt_env=${robotix_prompt_env//\%/%%}
     local status_color=green
     (( result == 0 )) || status_color=red
+    RPROMPT=
     PROMPT='%F{cyan} %2~%f%F{blue}${robotix_prompt_git}%f%F{yellow}${robotix_prompt_env}%f  %F{'${status_color}'}${robotix_prompt_result}%f%F{yellow}${robotix_prompt_time}%f  ❯ '
 }
 add-zsh-hook preexec robotix_preexec

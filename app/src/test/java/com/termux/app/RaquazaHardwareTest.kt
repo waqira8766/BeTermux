@@ -12,6 +12,14 @@ class RaquazaHardwareTest {
         assertNull(RaquazaHardware.cpuCounters("cpu 1 2 no 4 5"))
     }
 
+    @Test fun kgslRejectsMissingAndInvalidIntervals() {
+        assertEquals(35, RaquazaHardware.gpuBusyInterval("350   1000"))
+        assertEquals(0, RaquazaHardware.gpuBusyInterval("0 1000"))
+        assertNull(RaquazaHardware.gpuBusyInterval("0 0"))
+        assertNull(RaquazaHardware.gpuBusyInterval("101 100"))
+        assertNull(RaquazaHardware.gpuBusyInterval("N/A"))
+    }
+
     @Test fun utilizationRequiresValidCounterDeltas() {
         assertEquals(60, RaquazaHardware.utilization(100L to 60L, 200L to 100L))
         assertNull(RaquazaHardware.utilization(null, 100L to 60L))

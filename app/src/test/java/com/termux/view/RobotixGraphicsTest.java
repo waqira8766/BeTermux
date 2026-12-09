@@ -22,6 +22,14 @@ import static org.junit.Assert.assertTrue;
 @Config(sdk = 28)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RobotixGraphicsTest {
+    @Test public void bundledFontRendersPromptAndCapacityGlyphs() {
+        android.graphics.Paint paint = new android.graphics.Paint();
+        paint.setTypeface(TerminalView.bundledTypeface(org.robolectric.RuntimeEnvironment.getApplication()));
+        for (String glyph : new String[]{"", "", "", "", "", "", "❯", "█", "░"}) {
+            assertTrue(glyph, paint.hasGlyph(glyph));
+        }
+    }
+
     @Test public void kittyPixelDecoderAcceptsPngJpegAndWebp() throws Exception {
         Method decode = TerminalView.class.getDeclaredMethod("decodeInlineImage", String.class);
         decode.setAccessible(true);

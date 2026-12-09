@@ -147,6 +147,6 @@ internal fun RaquazaMonitorAction() {
     }
 }
 
-private val monitorFields = setOf("Per-core load", "CPU MHz current / max", "CPU temperature",
+private val monitorFields = setOf("CPU load source", "App CPU", "GPU load source", "Thermal status", "Per-core load", "CPU MHz current / max", "CPU temperature",
     "GPU MHz current / max", "GPU temperature", "RAM", "Battery", "Battery temperature",
     "Battery voltage", "Battery power", "Connection", "Wi-Fi signal", "Network rate")

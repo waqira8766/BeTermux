@@ -742,7 +742,7 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
                 mActivity.getTerminalView().onScreenUpdated();
             }
 
-            final Typeface newTypeface = (fontFile.exists() && fontFile.length() > 0) ? Typeface.createFromFile(fontFile) : Typeface.MONOSPACE;
+            final Typeface newTypeface = (fontFile.exists() && fontFile.length() > 0) ? Typeface.createFromFile(fontFile) : com.termux.view.TerminalView.bundledTypeface(mActivity);
             mActivity.getTerminalView().setTypeface(newTypeface);
             com.termux.view.TerminalView companion = mActivity.getCompanionTerminalView();
             if (companion != null) {
