@@ -28,6 +28,15 @@ public interface TerminalViewClient {
      */
     void onSingleTapUp(MotionEvent e);
 
+    default void onTerminalTap(TerminalView view, MotionEvent event) {
+        view.requestFocus();
+        onSingleTapUp(event);
+    }
+
+    default boolean canCreateTerminalInputConnection(TerminalView view) {
+        return true;
+    }
+
     boolean shouldBackButtonBeMappedToEscape();
 
     boolean shouldEnforceCharBasedInput();

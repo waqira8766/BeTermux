@@ -52,3 +52,11 @@
 - The file manager and workspace file tabs share bounded loading, draft recovery, and conflict-checked saves. Both code editors offer find and replace.
 - Debug and release builds passed. All 108 app tests and 152 terminal-emulator tests passed. APK signature verification and byte comparison of the embedded Termux archives passed for all four architectures.
 - Universal release APK: `app/build/outputs/apk/release/BeTermux-v1.0.0-upgrade_universal.apk`. This uses the repository's existing test signing key. SHA-256: `20bec426e25e6706e9c360b488191b470aec8375cda3f9a34eb1d82f939b00ff`.
+
+## Extra Keys text-input IME
+
+- The native `EditText` already supplied a normal text input connection. Window-focus restoration unconditionally requested focus on the terminal view. The terminal focus listener also scheduled the keyboard helper against the terminal, and that helper requested focus before showing the keyboard. Either path could replace the text editor's connection with the terminal's raw connection after the editor had already opened Gboard.
+- The visible toolbar page now determines input ownership. Both terminal panes are prevented from taking focus or serving an input connection while the text page is active. Terminal keyboard callbacks check that the terminal still owns input before showing or restarting it. The native editor keeps its composing buffer and advertises text autocorrect and the existing Send action. Tapping the terminal or selecting the extra-keys page returns to raw terminal input.
+- The Robolectric regression uses the actual toolbar editor layout and terminal view. It checks EditorInfo, rejects attempted focus theft from both panes, streams output while composing, commits an emoji through the same connection, and verifies that raw input returns on leaving the text page.
+- The universal release APK built and passed signature verification. All 109 app tests and 152 terminal-emulator tests passed. The local IME build SHA-256 is `f9c60880830d8a571d32bb5356ff499624c47c6707c4347e513ff3d5abe5ace3`.
+- Android/Gboard device check remains open. The cloud workspace has no connected Android device or KVM. On a device, swipe to the text page and type while terminal output streams, use emoji and voice typing, open and close the IME, and switch back deliberately. Check compact and expanded windows and both terminal panes.

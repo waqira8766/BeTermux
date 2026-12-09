@@ -1028,7 +1028,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             savedTextInput = savedInstanceState.getString(ARG_TERMINAL_TOOLBAR_TEXT_INPUT);
 
         terminalToolbarViewPager.setAdapter(new TerminalToolbarViewPager.PageAdapter(this, savedTextInput));
-        terminalToolbarViewPager.addOnPageChangeListener(new TerminalToolbarViewPager.OnPageChangeListener(this, terminalToolbarViewPager));
+        terminalToolbarViewPager.addOnPageChangeListener(new TerminalToolbarViewPager.OnPageChangeListener(this));
     }
 
     private void setTerminalToolbarHeight() {
@@ -1049,10 +1049,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         final boolean showNow = mPreferences.toogleShowTerminalToolbar();
         Logger.showToast(this, (showNow ? getString(R.string.msg_enabling_terminal_toolbar) : getString(R.string.msg_disabling_terminal_toolbar)), true);
         terminalToolbarViewPager.setVisibility(showNow ? View.VISIBLE : View.GONE);
-        if (showNow && isTerminalToolbarTextInputViewSelected()) {
-            // Focus the text input view if just revealed.
-            findViewById(R.id.terminal_toolbar_text_input).requestFocus();
-        }
+        updateTerminalInputFocus();
     }
 
     private void saveTerminalToolbarTextInput(Bundle savedInstanceState) {
@@ -1558,13 +1555,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         if (container != null) {
             container.setVisibility(visible ? View.VISIBLE : View.GONE);
         }
-        if (mTerminalView != null) {
-            if (visible) {
-                mTerminalView.setFocusable(true);
-                mTerminalView.setFocusableInTouchMode(true);
-                mTerminalView.requestFocus();
-            }
-        }
+        if (visible) updateTerminalInputFocus();
     }
 
     private void hideAllContentContainers() {
@@ -1827,11 +1818,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         if (session != null && mTermuxTerminalSessionActivityClient != null) {
             mTermuxTerminalSessionActivityClient.setCurrentSession(session);
         }
-        if (mTerminalView != null) {
-            mTerminalView.setFocusable(true);
-            mTerminalView.setFocusableInTouchMode(true);
-            mTerminalView.requestFocus();
-        }
+        updateTerminalInputFocus();
         updateSessionTabs();
     }
 
@@ -1846,7 +1833,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     private void configureTerminalPaneInput(TerminalView pane) {
         pane.setOnTouchListener((view, event) -> {
-            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && pane != mTerminalView) {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && pane != mTerminalView
+                    && !isTerminalToolbarTextInputViewSelected()) {
                 onTerminalPaneFocused(pane);
                 pane.requestFocus();
             }
@@ -1876,7 +1864,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         }
         if (companion.getCurrentSession() != session) return false;
         useTerminalPane(companion);
-        if (!isOverlayTabActive()) companion.requestFocus();
+        updateTerminalInputFocus();
         return true;
     }
 
@@ -1944,6 +1932,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         android.content.SharedPreferences settings = getSharedPreferences("terminal_split_layout", MODE_PRIVATE);
         mTerminalSplitLayout.open(companion, settings.getFloat(workspace, 0.5f),
             fraction -> settings.edit().putFloat(workspace, fraction).apply());
+        updateTerminalInputFocus();
         persistTerminalSplit();
     }
 
@@ -1956,7 +1945,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         removed.attachSession(null);
         mTerminalView.setId(R.id.terminal_view);
         mSplitWorkspaceId = null;
-        if (!isOverlayTabActive()) mTerminalView.requestFocus();
+        updateTerminalInputFocus();
     }
 
     private void pruneTerminalSplit(List<TermuxSession> sessions) {
@@ -2319,14 +2308,12 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                     && (mPreferences == null || mPreferences.isSoftKeyboardEnabled())) {
                 com.termux.shared.view.KeyboardUtils.clearDisableSoftKeyboardFlags(this);
             }
-            mTerminalView.setFocusable(true);
-            mTerminalView.setFocusableInTouchMode(true);
-            mTerminalView.requestFocus();
+            updateTerminalInputFocus();
         }
         if (hasWindowFocus() && mRestoreImeOnFocusRegain) {
             mRestoreImeOnFocusRegain = false;
             if (!isOverlayTabActive() && mTerminalView != null) {
-                mTerminalView.post(() -> com.termux.shared.view.KeyboardUtils.showSoftKeyboard(this, mTerminalView));
+                mTerminalView.post(mTermuxTerminalViewClient::showKeyboardForRawTerminal);
             }
         }
     }
@@ -2713,7 +2700,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             pager.setVisibility(show ? View.VISIBLE : View.GONE);
             BeTermuxSettings.set(this, BeTermuxSettings.KEY_EXTRA_KEYS_VISIBLE, show);
         }
-        if (mTerminalView != null && !isOverlayTabActive()) mTerminalView.requestFocus();
+        updateTerminalInputFocus();
     }
 
     public void openFileManagerActivity() {
@@ -3583,12 +3570,30 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         return mTerminalToolbarDefaultHeight;
     }
 
-    public boolean isTerminalViewSelected() {
-        return getTerminalToolbarViewPager().getCurrentItem() == 0;
+    @Nullable
+    public View getTerminalInputTarget() {
+        return TerminalToolbarViewPager.inputTarget(getTerminalToolbarViewPager(), mTerminalView, isTerminalInputVisible());
+    }
+
+    public void updateTerminalInputFocus() {
+        TerminalToolbarViewPager.updateInputFocus(getTerminalToolbarViewPager(), mTerminalView,
+            getCompanionTerminalView(), isTerminalInputVisible());
+    }
+
+    private boolean isTerminalInputVisible() {
+        View container = findViewById(R.id.terminal_container);
+        return !isOverlayTabActive() && container != null && container.getVisibility() == View.VISIBLE;
     }
 
     public boolean isTerminalToolbarTextInputViewSelected() {
-        return getTerminalToolbarViewPager().getCurrentItem() == 1;
+        return TerminalToolbarViewPager.isTextPageActive(getTerminalToolbarViewPager());
+    }
+
+    public void selectRawTerminalInput(TerminalView pane) {
+        if (!isTerminalInputVisible()) return;
+        if (pane != mTerminalView) onTerminalPaneFocused(pane);
+        if (isTerminalToolbarTextInputViewSelected()) getTerminalToolbarViewPager().setCurrentItem(0, false);
+        updateTerminalInputFocus();
     }
 
 
