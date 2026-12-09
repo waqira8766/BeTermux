@@ -50,9 +50,9 @@ public class TerminalToolbarViewPager {
                 extraKeysView.reload(mActivity.getTermuxTerminalExtraKeys().getExtraKeysInfo(),
                     mActivity.getTerminalToolbarDefaultHeight());
 
-                View btnUploadImage = layout.findViewById(R.id.btn_extra_keys_upload_image);
-                if (btnUploadImage != null) {
-                    btnUploadImage.setOnClickListener(v -> mActivity.promptOrUploadImageToCli(v));
+                View attachFilesButton = layout.findViewById(R.id.btn_extra_keys_upload_image);
+                if (attachFilesButton != null) {
+                    attachFilesButton.setOnClickListener(v -> mActivity.showAttachments());
                 }
 
                 // apply extra keys fix if enabled in prefs

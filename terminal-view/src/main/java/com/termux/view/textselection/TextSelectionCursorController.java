@@ -107,6 +107,8 @@ public class TextSelectionCursorController implements CursorController {
         }
     }
     
+    private static final int ACTION_COPY_LINES = 104;
+
     public void setActionModeCallBacks() {
         final ActionMode.Callback callback = new ActionMode.Callback() {
             @Override
@@ -116,6 +118,7 @@ public class TextSelectionCursorController implements CursorController {
                 ClipboardManager clipboard = (ClipboardManager) terminalView.getContext().getSystemService(Context.CLIPBOARD_SERVICE);
                 menu.add(Menu.NONE, ACTION_COPY, Menu.NONE, R.string.copy_text).setShowAsAction(show);
                 menu.add(Menu.NONE, ACTION_PASTE, Menu.NONE, R.string.paste_text).setEnabled(clipboard != null && clipboard.hasPrimaryClip()).setShowAsAction(show);
+                menu.add(Menu.NONE, ACTION_COPY_LINES, Menu.NONE, R.string.text_selection_copy_lines);
                 menu.add(Menu.NONE, ACTION_MORE, Menu.NONE, R.string.text_selection_more);
                 return true;
             }
@@ -136,6 +139,12 @@ public class TextSelectionCursorController implements CursorController {
                     case ACTION_COPY:
                         String selectedText = getSelectedText();
                         terminalView.mTermSession.onCopyTextToClipboard(selectedText);
+                        terminalView.stopTextSelectionMode();
+                        break;
+                    case ACTION_COPY_LINES:
+                        String lines = terminalView.mEmulator.getSelectedText(
+                            0, mSelY1, terminalView.mEmulator.mColumns - 1, mSelY2);
+                        terminalView.mTermSession.onCopyTextToClipboard(lines);
                         terminalView.stopTextSelectionMode();
                         break;
                     case ACTION_PASTE:

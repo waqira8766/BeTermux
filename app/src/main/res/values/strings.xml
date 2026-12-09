@@ -258,7 +258,17 @@
     <string name="menu_new_dev_browser_tab">New Dev Browser Tab</string>
     <string name="menu_package_manager">Package Manager</string>
     <string name="menu_clear_terminal">Clear Terminal</string>
-    <string name="menu_upload_image">Upload / Paste Image</string>
+    <string name="menu_attach_files">Attach files</string>
+    <string name="attachment_pick_files">Choose files</string>
+    <string name="attachment_pick_folder">Choose a folder</string>
+    <string name="attachment_clipboard_image">Paste image from clipboard</string>
+    <string name="attachment_no_terminal">Open a running terminal to attach files.</string>
+    <string name="attachment_picker_unavailable">The Android file picker is unavailable.</string>
+    <string name="attachment_importing">Importing attachments…</string>
+    <string name="attachment_inserted">Attachment paths inserted.</string>
+    <string name="attachment_copied">Attachments saved in ~/attachments. Paths copied to clipboard.</string>
+    <string name="attachment_saved">Attachments saved in ~/attachments.</string>
+    <string name="attachment_import_failed">Could not import the selection. Check access and available storage.</string>
     <string name="menu_speech_to_text">Speech to Text</string>
     <string name="menu_toggle_autocorrect">Toggle Autocorrect</string>
     <string name="menu_tips_and_shortcuts">Tips &amp; Shortcuts</string>
@@ -305,4 +315,17 @@
     <string name="color_picker_hex_label">Hex color (#RRGGBB)</string>
     <string name="color_picker_wheel_description">Hue and saturation color wheel</string>
 
+    <string name="terminal_split">Split terminal</string>
+    <string name="terminal_split_close">Close split</string>
+    <string name="terminal_split_no_sessions">Open another terminal tab to use split view.</string>
+    <string name="resize_terminal_split">Resize terminal panes</string>
+    <string name="preview_dock">Open beside terminal</string>
+    <string name="preview_reload">Reload</string>
+    <string name="preview_devtools">Dev Browser</string>
+    <string name="preview_close">Close</string>
+    <string name="preview_unavailable">Port %1$d is unavailable. Restart the server and reload.</string>
+    <string name="terminal_command_history">Session command history</string>
+    <string name="terminal_command_history_empty">This shell has not reported any commands through OSC 133.</string>
+    <string name="terminal_edit_extra_keys">Edit extra keys</string>
+    <string name="terminal_extra_keys_open_error">Could not open termux.properties.</string>
 </resources>

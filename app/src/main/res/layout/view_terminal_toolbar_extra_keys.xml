@@ -18,12 +18,12 @@
         android:layout_width="40dp"
         android:layout_height="match_parent"
         android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Upload / Paste Image"
+        android:contentDescription="@string/menu_attach_files"
         android:focusable="false"
         android:focusableInTouchMode="false"
         android:padding="9dp"
         android:scaleType="fitCenter"
-        android:src="@android:drawable/ic_menu_gallery"
+        android:src="@android:drawable/ic_input_add"
         android:tint="@color/nt_toolbar_icon" />
 
 </LinearLayout>

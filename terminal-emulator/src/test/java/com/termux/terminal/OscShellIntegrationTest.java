@@ -38,6 +38,23 @@ public class OscShellIntegrationTest extends TerminalTestCase {
         assertTrue(cmd1Text.contains("file5"));
     }
 
+    public void testInlineImageReservesRowsAndDoesNotLeakOversizedPayload() {
+        withTerminalSized(30, 6);
+        enterString("\033]1337;File=inline=1;height=2:aW1hZ2U=\007");
+        TerminalEmulator.InlineImage image = mTerminal.getInlineImages().iterator().next();
+        assertEquals(0L, image.row);
+        assertEquals(2, image.lines);
+        assertEquals(2, mTerminal.getCursorRow());
+
+        StringBuilder oversized = new StringBuilder("\033]1337;File=inline=1:");
+        for (int i = 0; i < 9000; i++) oversized.append('A');
+        enterString(oversized.append("\007ok").toString());
+        assertEquals(1, mTerminal.getInlineImages().size());
+        assertEquals("ok", mTerminal.getSelectedText(0, 2, 1, 2));
+        enterString("\033[2J");
+        assertTrue(mTerminal.getInlineImages().isEmpty());
+    }
+
     public void testOsc133IgnoredInAlternateScreenBuffer() {
         withTerminalSized(40, 6);
         enterString("\033]133;A\007");

@@ -49,6 +49,20 @@ object LocalhostServerManager {
         "0000000000000000FFFF000000000000", // ::ffff:0.0.0.0
     )
 
+    private val manuallyOpenedPorts = LinkedHashSet<Int>()
+
+    @JvmStatic
+    @Synchronized
+    fun rememberLoopbackPort(port: Int) {
+        if (port !in 1024..65535 || port in COMMON_DEV_PORTS) return
+        manuallyOpenedPorts.remove(port)
+        if (manuallyOpenedPorts.size >= 12) manuallyOpenedPorts.remove(manuallyOpenedPorts.first())
+        manuallyOpenedPorts.add(port)
+    }
+
+    @Synchronized
+    private fun fallbackPorts(): List<Int> = COMMON_DEV_PORTS + manuallyOpenedPorts
+
     /**
      * Scan running localhost listening servers. Blocking I/O; run off the main thread.
      */
@@ -102,7 +116,7 @@ object LocalhostServerManager {
         }
 
         // Fallback when SELinux restricts /proc/net/tcp*: probe common dev ports on loopback
-        val openPorts = COMMON_DEV_PORTS.filter { port ->
+        val openPorts = fallbackPorts().filter { port ->
             try {
                 Socket().use { s ->
                     s.connect(InetSocketAddress("127.0.0.1", port), 25)

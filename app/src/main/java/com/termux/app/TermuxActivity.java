@@ -128,6 +128,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
      * The {@link TerminalView} shown in  {@link TermuxActivity} that displays the terminal.
      */
     TerminalView mTerminalView;
+    private TerminalSplitLayout mTerminalSplitLayout;
+    private LocalPreviewDock mLocalPreviewDock;
+    private String mSplitWorkspaceId;
+    private String[] mRestoredTerminalSplit;
+    private static final String ARG_TERMINAL_SPLIT = "terminal_split_sessions";
 
     @Nullable
     private com.betermux.workspace.WorkspaceHostBridge mWorkspaceHostBridge;
@@ -354,13 +359,19 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     // SAF launchers for Export Screen, Make Script, and Image Upload
     private ActivityResultLauncher<String> mScreenExportSaver;
     private ActivityResultLauncher<String> mScriptSaver;
-    private ActivityResultLauncher<String> mImageUploadLauncher;
+    private static final String ARG_ATTACHMENT_SESSION = "attachment_session";
+    private ActivityResultLauncher<String[]> mAttachmentFilesLauncher;
+    private ActivityResultLauncher<Uri> mAttachmentFolderLauncher;
+    private String mAttachmentSession;
+    private boolean mAttachmentImportRunning;
     private final List<String> mPendingScriptLines = new ArrayList<>();
 
     private static final int CONTEXT_MENU_SELECT_URL_ID = 0;
     private static final int CONTEXT_MENU_SHARE_TRANSCRIPT_ID = 1;
     private static final int CONTEXT_MENU_SHARE_SELECTED_TEXT = 10;
     private static final int CONTEXT_MENU_AUTOFILL_USERNAME = 11;
+    private static final int CONTEXT_MENU_COMMAND_HISTORY = 12;
+    private static final int CONTEXT_MENU_EDIT_EXTRA_KEYS = 13;
     private static final int CONTEXT_MENU_AUTOFILL_PASSWORD = 2;
     private static final int CONTEXT_MENU_RESET_TERMINAL_ID = 3;
     private static final int CONTEXT_MENU_KILL_PROCESS_ID = 4;
@@ -380,8 +391,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         Logger.logDebug(LOG_TAG, "onCreate");
         mIsOnResumeAfterOnCreate = true;
 
-        if (savedInstanceState != null)
+        if (savedInstanceState != null) {
             mIsActivityRecreated = savedInstanceState.getBoolean(ARG_ACTIVITY_RECREATED, false);
+            mRestoredTerminalSplit = savedInstanceState.getStringArray(ARG_TERMINAL_SPLIT);
+            mAttachmentSession = savedInstanceState.getString(ARG_ATTACHMENT_SESSION);
+        }
 
         // Delete ReportInfo serialized object files from cache older than 14 days
         ReportActivity.deleteReportInfoFilesOlderThanXDays(this, 14, false);
@@ -464,12 +478,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 }).start();
             });
 
-        mImageUploadLauncher = registerForActivityResult(
-            new ActivityResultContracts.GetContent(),
-            uri -> {
-                if (uri == null) return;
-                saveAndInsertImageUriToCli(uri, "upload");
-            });
+        mAttachmentFilesLauncher = registerForActivityResult(
+            new ActivityResultContracts.OpenMultipleDocuments(), uris -> finishAttachmentPicker(uris, false));
+        mAttachmentFolderLauncher = registerForActivityResult(
+            new ActivityResultContracts.OpenDocumentTree(), uri -> finishAttachmentPicker(
+                uri == null ? Collections.emptyList() : Collections.singletonList(uri), true));
 
         setupBeTermuxFeatures();
 
@@ -581,6 +594,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     @Override
     public void onResume() {
         super.onResume();
+        if (mLocalPreviewDock != null && !isOverlayTabActive()) mLocalPreviewDock.setPreviewVisible(true);
 
         Logger.logVerbose(LOG_TAG, "onResume");
 
@@ -733,6 +747,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     @Override
     protected void onPause() {
         super.onPause();
+        if (mLocalPreviewDock != null) mLocalPreviewDock.setPreviewVisible(false);
         mRestoreImeOnFocusRegain = false;
     }
 
@@ -772,6 +787,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     @Override
     public void onDestroy() {
+        closeLocalPreviewDock();
         super.onDestroy();
 
         Logger.logDebug(LOG_TAG, "onDestroy");
@@ -834,6 +850,15 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         super.onSaveInstanceState(savedInstanceState);
         saveTerminalToolbarTextInput(savedInstanceState);
         savedInstanceState.putBoolean(ARG_ACTIVITY_RECREATED, true);
+        savedInstanceState.putString(ARG_ATTACHMENT_SESSION, mAttachmentSession);
+        TerminalView companion = getCompanionTerminalView();
+        if (companion != null && companion.getCurrentSession() != null && getCurrentSession() != null) {
+            TerminalSession first = mTerminalSplitLayout.firstSession();
+            TerminalSession second = first == getCurrentSession() ? companion.getCurrentSession() : getCurrentSession();
+            savedInstanceState.putStringArray(ARG_TERMINAL_SPLIT, new String[] {
+                mSplitWorkspaceId, first.mHandle, second.mHandle, getCurrentSession().mHandle
+            });
+        }
     }
 
 
@@ -888,6 +913,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         // Update the {@link TerminalSession} and {@link TerminalEmulator} clients.
         mTermuxService.setTermuxTerminalSessionClient(mTermuxTerminalSessionActivityClient);
+        restoreTerminalSplit();
 
         // Now that the service is connected and sessions exist, populate the session chips.
         updateSessionTabs();
@@ -959,7 +985,15 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         mTermuxTerminalViewClient = new TermuxTerminalViewClient(this, mTermuxTerminalSessionActivityClient);
 
         // Set termux terminal view
+        mTerminalSplitLayout = findViewById(R.id.terminal_split_layout);
+        View previewRow = findViewById(R.id.terminal_preview_row);
+        previewRow.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left != oldRight - oldLeft && mLocalPreviewDock != null) {
+                if (!supportsDockedPreview(right - left)) closeLocalPreviewDock();
+            }
+        });
         mTerminalView = findViewById(R.id.terminal_view);
+        configureTerminalPaneInput(mTerminalView);
         mTerminalView.setTerminalViewClient(mTermuxTerminalViewClient);
 
         if (mTermuxTerminalViewClient != null)
@@ -1156,14 +1190,19 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             }
 
             @Override
+            public void onTerminalSplit() {
+                showTerminalSplitChooser();
+            }
+
+            @Override
             public void onClearTerminal() {
                 TerminalSession session = getCurrentSession();
                 if (session != null) session.write("clear\n");
             }
 
             @Override
-            public void onUploadImage() {
-                promptOrUploadImageToCli(null);
+            public void onAttachFiles() {
+                showAttachments();
             }
 
             @Override
@@ -1308,6 +1347,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             @Override
             public void onCloseLocalhostTab() {
                 closeLocalhostTab();
+            }
+
+            @Override
+            public void onDockLivePort(int port) {
+                openLocalPreviewDock(port);
             }
 
             @Override
@@ -1509,12 +1553,12 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     private void setTerminalContainerVisible(boolean visible) {
+        if (mLocalPreviewDock != null) mLocalPreviewDock.setPreviewVisible(visible);
         View container = findViewById(R.id.terminal_container);
         if (container != null) {
             container.setVisibility(visible ? View.VISIBLE : View.GONE);
         }
         if (mTerminalView != null) {
-            mTerminalView.setVisibility(visible ? View.VISIBLE : View.GONE);
             if (visible) {
                 mTerminalView.setFocusable(true);
                 mTerminalView.setFocusableInTouchMode(true);
@@ -1609,6 +1653,35 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         hideAllContentContainers();
         showBrowserComposeTab(newTab);
         updateSessionTabs();
+    }
+
+    private boolean supportsDockedPreview(int width) {
+        return width >= 740 * getResources().getDisplayMetrics().density;
+    }
+
+    private void openLocalPreviewDock(int port) {
+        if (port < 1 || port > 65535) return;
+        if (!supportsDockedPreview(findViewById(R.id.terminal_container).getRootView().getWidth())) {
+            openOrFocusBrowserPort(port);
+            return;
+        }
+        closeLocalPreviewDock();
+        switchToTerminalTab(getCurrentSession());
+        android.widget.LinearLayout row = findViewById(R.id.terminal_preview_row);
+        mLocalPreviewDock = new LocalPreviewDock(this, port, () -> {
+            closeLocalPreviewDock();
+            openOrFocusBrowserPort(port);
+        }, this::closeLocalPreviewDock);
+        row.addView(mLocalPreviewDock, new android.widget.LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    }
+
+    private void closeLocalPreviewDock() {
+        if (mLocalPreviewDock == null) return;
+        LocalPreviewDock dock = mLocalPreviewDock;
+        mLocalPreviewDock = null;
+        dock.dispose();
+        ((ViewGroup) dock.getParent()).removeView(dock);
     }
 
     public void openOrFocusBrowserPort(int port) {
@@ -1762,6 +1835,184 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         updateSessionTabs();
     }
 
+    @Nullable
+    public TerminalView getCompanionTerminalView() {
+        return mTerminalSplitLayout == null ? null : mTerminalSplitLayout.companionOf(mTerminalView);
+    }
+
+    private String terminalSplitWorkspace() {
+        return BeTermuxSettings.isWorkspacesEnabled(this) ? WorkspaceManager.activeWorkspace().getId() : "";
+    }
+
+    private void configureTerminalPaneInput(TerminalView pane) {
+        pane.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && pane != mTerminalView) {
+                onTerminalPaneFocused(pane);
+                pane.requestFocus();
+            }
+            return false;
+        });
+    }
+
+    public void onTerminalPaneFocused(TerminalView pane) {
+        if (pane != getCompanionTerminalView()) return;
+        useTerminalPane(pane);
+        mTermuxTerminalSessionActivityClient.updateBackgroundColor();
+        updateSessionTabs();
+    }
+
+    private void useTerminalPane(TerminalView pane) {
+        mTerminalView.setTerminalCursorBlinkerState(false, true);
+        mTerminalView = pane;
+        if (isVisible()) mTermuxTerminalViewClient.setTerminalCursorBlinkerState(true);
+    }
+
+    public boolean prepareTerminalPane(TerminalSession session) {
+        TerminalView companion = getCompanionTerminalView();
+        if (companion == null) return false;
+        if (!terminalSplitWorkspace().equals(mSplitWorkspaceId)) {
+            closeTerminalSplit();
+            return false;
+        }
+        if (companion.getCurrentSession() != session) return false;
+        useTerminalPane(companion);
+        if (!isOverlayTabActive()) companion.requestFocus();
+        return true;
+    }
+
+    private void showTerminalSplitChooser() {
+        TerminalSession focusedSession = getCurrentSession();
+        if (focusedSession == null) return;
+        List<TerminalSession> candidates = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        TerminalView companion = getCompanionTerminalView();
+        if (companion != null) {
+            candidates.add(null);
+            labels.add(getString(R.string.terminal_split_close));
+        }
+        List<TermuxSession> sessions = getVisibleTermuxSessions();
+        for (int i = 0; i < sessions.size(); i++) {
+            TerminalSession candidate = sessions.get(i).getTerminalSession();
+            if (candidate == null || candidate == focusedSession
+                    || (companion != null && candidate == companion.getCurrentSession())) continue;
+            candidates.add(candidate);
+            labels.add(candidate.mSessionName == null || candidate.mSessionName.trim().isEmpty()
+                ? "#" + (i + 1) : candidate.mSessionName);
+        }
+        if (candidates.isEmpty()) {
+            showToast(getString(R.string.terminal_split_no_sessions), false);
+            return;
+        }
+        TermuxDialogsCompose.showActionListDialog(this, getString(R.string.terminal_split),
+            labels.toArray(new String[0]), index -> {
+                TerminalSession candidate = candidates.get(index);
+                if (candidate == null) {
+                    forgetTerminalSplit();
+                    closeTerminalSplit();
+                } else {
+                    if (mTermuxService == null || getCurrentSession() == candidate) return;
+                    boolean available = getVisibleTermuxSessions().stream()
+                        .anyMatch(item -> item.getTerminalSession() == candidate);
+                    if (!available) return;
+                    switchToTerminalTab(getCurrentSession());
+                    showTerminalSplit(candidate);
+                }
+            }, null);
+    }
+
+    private void showTerminalSplit(TerminalSession session) {
+        TerminalView companion = getCompanionTerminalView();
+        if (companion != null) {
+            companion.attachSession(session);
+            persistTerminalSplit();
+            return;
+        }
+        companion = new TerminalView(this, null);
+        companion.setTerminalViewClient(mTermuxTerminalViewClient);
+        companion.copyAppearanceFrom(mTerminalView);
+        companion.setFocusableInTouchMode(true);
+        companion.setKeepScreenOn(mPreferences.shouldKeepScreenOn());
+        companion.setVerticalScrollBarEnabled(true);
+        companion.setKeyboardSuggestionsEnabled(BeTermuxSettings.isKeyboardSuggestionsEnabled(this));
+        configureTerminalPaneInput(companion);
+        mTermuxTerminalViewClient.installTerminalFocusListener(companion);
+        registerForContextMenu(companion);
+        companion.attachSession(session);
+
+        mSplitWorkspaceId = terminalSplitWorkspace();
+        String workspace = mSplitWorkspaceId;
+        android.content.SharedPreferences settings = getSharedPreferences("terminal_split_layout", MODE_PRIVATE);
+        mTerminalSplitLayout.open(companion, settings.getFloat(workspace, 0.5f),
+            fraction -> settings.edit().putFloat(workspace, fraction).apply());
+        persistTerminalSplit();
+    }
+
+    private void closeTerminalSplit() {
+        TerminalView removed = getCompanionTerminalView();
+        if (removed == null) return;
+        removed.setTerminalCursorBlinkerState(false, true);
+        unregisterForContextMenu(removed);
+        mTerminalSplitLayout.close(mTerminalView);
+        removed.attachSession(null);
+        mTerminalView.setId(R.id.terminal_view);
+        mSplitWorkspaceId = null;
+        if (!isOverlayTabActive()) mTerminalView.requestFocus();
+    }
+
+    private void pruneTerminalSplit(List<TermuxSession> sessions) {
+        TerminalView companion = getCompanionTerminalView();
+        if (companion == null) return;
+        boolean sameWorkspace = terminalSplitWorkspace().equals(mSplitWorkspaceId);
+        boolean companionInWorkspace = sessions.stream().anyMatch(
+            item -> item.getTerminalSession() == companion.getCurrentSession());
+        if (!sameWorkspace || !companionInWorkspace) {
+            if (sameWorkspace) forgetTerminalSplit();
+            closeTerminalSplit();
+        } else {
+            persistTerminalSplit();
+        }
+    }
+
+    private void persistTerminalSplit() {
+        TerminalView companion = getCompanionTerminalView();
+        if (companion == null || getCurrentSession() == null || companion.getCurrentSession() == null) return;
+        TerminalSession first = mTerminalSplitLayout.firstSession();
+        TerminalSession second = first == getCurrentSession() ? companion.getCurrentSession() : getCurrentSession();
+        String positions = first.mHandle + "," + second.mHandle + "," + getCurrentSession().mHandle;
+        android.content.SharedPreferences preferences = getSharedPreferences("terminal_split_sessions", MODE_PRIVATE);
+        if (!positions.equals(preferences.getString(mSplitWorkspaceId, ""))) {
+            preferences.edit().putString(mSplitWorkspaceId, positions).apply();
+        }
+    }
+
+    private void forgetTerminalSplit() {
+        if (mSplitWorkspaceId != null) {
+            getSharedPreferences("terminal_split_sessions", MODE_PRIVATE).edit().remove(mSplitWorkspaceId).apply();
+        }
+    }
+
+    private boolean restoreTerminalSplit() {
+        String[] saved = mRestoredTerminalSplit;
+        mRestoredTerminalSplit = null;
+        String workspace = terminalSplitWorkspace();
+        if (saved == null || saved.length != 4 || !workspace.equals(saved[0])) {
+            String value = getSharedPreferences("terminal_split_sessions", MODE_PRIVATE).getString(workspace, "");
+            String[] handles = value.split(",", -1);
+            if (handles.length != 3) return false;
+            saved = new String[] {workspace, handles[0], handles[1], handles[2]};
+        }
+        TerminalSession first = mTermuxService.resolveSavedTerminalHandle(saved[1]);
+        TerminalSession second = mTermuxService.resolveSavedTerminalHandle(saved[2]);
+        if (first == null || second == null || first == second) return false;
+        List<TermuxSession> visible = getVisibleTermuxSessions();
+        if (visible.stream().noneMatch(item -> item.getTerminalSession() == first)
+                || visible.stream().noneMatch(item -> item.getTerminalSession() == second)) return false;
+        mTermuxTerminalSessionActivityClient.setCurrentSession(first);
+        showTerminalSplit(second);
+        if (saved[2].equals(saved[3])) mTermuxTerminalSessionActivityClient.setCurrentSession(second);
+        return true;
+    }
+
     /** Types a cd command into the active terminal session (used by file manager long-press actions). */
     public void cdCurrentSessionTo(String path) {
         TerminalSession session = getCurrentSession();
@@ -1799,6 +2050,32 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         termuxSession.getTerminalSession().write(cmd.getBytes(), 0, cmd.length());
         com.betermux.features.BeTermuxSettings.setLocalhostPort(this, dir.getAbsolutePath(), port);
         openLocalhostTab();
+    }
+
+    private void openExtraKeysConfiguration(File file) {
+        if (file.isFile()) {
+            openFileTab(file);
+            return;
+        }
+        new Thread(() -> {
+            try {
+                File directory = file.getParentFile();
+                if (directory == null || (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory())) {
+                    throw new java.io.IOException("Cannot create the Termux settings directory");
+                }
+                if (file.createNewFile()) {
+                    try (java.io.FileWriter writer = new java.io.FileWriter(file)) {
+                        writer.write("# Edit this row and run termux-reload-settings to apply it.\n");
+                        writer.write("extra-keys = [['ESC','TAB','CTRL','ALT','LEFT','DOWN','UP','RIGHT']]\n");
+                    }
+                }
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && !isFinishing()) openFileTab(file);
+                });
+            } catch (java.io.IOException e) {
+                runOnUiThread(() -> showToast(getString(R.string.terminal_extra_keys_open_error), true));
+            }
+        }, "open-termux-settings").start();
     }
 
     public void openFileTab(File file) {
@@ -1914,6 +2191,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         if (mTermuxService == null) return;
 
         List<TermuxSession> sessions = getVisibleTermuxSessions();
+        pruneTerminalSplit(sessions);
         TerminalSession currentSession = getCurrentSession();
         List<ChromeTabItem> tabItems = new ArrayList<>();
         String activeTabKey = null;
@@ -2519,6 +2797,13 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         List<TermuxSession> workspaceSessions = filterSessionsForTargetWorkspace(targetWorkspace);
         if (!workspaceSessions.isEmpty()) {
+            if (!workspaceId.equals(mSplitWorkspaceId)) {
+                closeTerminalSplit();
+                if (restoreTerminalSplit()) {
+                    switchToTerminalTab(getCurrentSession());
+                    return true;
+                }
+            }
             switchToTerminalTab(workspaceSessions.get(0).getTerminalSession());
             return true;
         }
@@ -2692,70 +2977,91 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     public boolean pasteClipboardImageIfPresent() {
-        Uri imgUri = getClipboardImageUri();
-        if (imgUri == null) return false;
-        saveAndInsertImageUriToCli(imgUri, "clipboard");
+        Uri uri = getClipboardImageUri();
+        TerminalSession session = getCurrentSession();
+        if (uri == null || session == null) return false;
+        importAttachments(Collections.singletonList(uri), false, session.mHandle);
         return true;
     }
 
-    public void promptOrUploadImageToCli(@Nullable View anchor) {
-        Uri clipUri = getClipboardImageUri();
-        if (clipUri != null) {
-            TermuxDialogsCompose.showActionListDialog(
-                this,
-                "Insert Image to CLI",
-                new String[]{"Paste Image from Clipboard", "Pick Image from Phone"},
-                idx -> {
-                    if (idx == 0) {
-                        saveAndInsertImageUriToCli(clipUri, "clipboard");
-                    } else if (idx == 1 && mImageUploadLauncher != null) {
-                        mImageUploadLauncher.launch("image/*");
-                    }
-                },
-                null
-            );
-        } else if (mImageUploadLauncher != null) {
-            mImageUploadLauncher.launch("image/*");
+    public void showAttachments() {
+        TerminalSession session = getCurrentSession();
+        if (session == null || !session.isRunning()) {
+            showToast(getString(R.string.attachment_no_terminal), false);
+            return;
         }
+        if (mAttachmentImportRunning || mAttachmentSession != null) {
+            showToast(getString(R.string.attachment_importing), false);
+            return;
+        }
+
+        Uri clipboardImage = getClipboardImageUri();
+        List<String> actions = new ArrayList<>();
+        actions.add(getString(R.string.attachment_pick_files));
+        actions.add(getString(R.string.attachment_pick_folder));
+        if (clipboardImage != null) actions.add(getString(R.string.attachment_clipboard_image));
+        TermuxDialogsCompose.showActionListDialog(this, getString(R.string.menu_attach_files),
+            actions.toArray(new String[0]), index -> {
+                if (index == 2) {
+                    importAttachments(Collections.singletonList(clipboardImage), false, session.mHandle);
+                    return;
+                }
+                mAttachmentSession = session.mHandle;
+                try {
+                    if (index == 0) mAttachmentFilesLauncher.launch(new String[]{"*/*"});
+                    else mAttachmentFolderLauncher.launch(null);
+                } catch (android.content.ActivityNotFoundException e) {
+                    mAttachmentSession = null;
+                    showToast(getString(R.string.attachment_picker_unavailable), true);
+                }
+            }, null);
     }
 
-    private void saveAndInsertImageUriToCli(Uri uri, String prefix) {
+    private void finishAttachmentPicker(List<Uri> uris, boolean folder) {
+        String sessionHandle = mAttachmentSession;
+        mAttachmentSession = null;
+        if (sessionHandle != null && !uris.isEmpty()) importAttachments(uris, folder, sessionHandle);
+    }
+
+    private void importAttachments(List<Uri> uris, boolean folder, String sessionHandle) {
+        if (mAttachmentImportRunning) {
+            showToast(getString(R.string.attachment_importing), false);
+            return;
+        }
+        mAttachmentImportRunning = true;
+        showToast(getString(R.string.attachment_importing), false);
+        File root = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, "attachments");
         new Thread(() -> {
             try {
-                String mime = getContentResolver().getType(uri);
-                String ext = "png";
-                if (mime != null) {
-                    if (mime.contains("jpeg") || mime.contains("jpg")) ext = "jpg";
-                    else if (mime.contains("webp")) ext = "webp";
-                    else if (mime.contains("gif")) ext = "gif";
-                }
-                File dir = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".cache/clipboard");
-                if (!dir.exists()) dir.mkdirs();
-                File outFile = new File(dir, prefix + "_" + System.currentTimeMillis() + "." + ext);
-                try (java.io.InputStream in = getContentResolver().openInputStream(uri);
-                     java.io.FileOutputStream out = new java.io.FileOutputStream(outFile)) {
-                    if (in == null) throw new java.io.IOException("Cannot open image stream");
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = in.read(buf)) > 0) {
-                        out.write(buf, 0, n);
-                    }
-                }
-                final String insertedPath = outFile.getAbsolutePath() + " ";
+                List<File> files = new TerminalAttachments(getContentResolver()).importSelection(root, uris, folder);
+                String paths = TerminalAttachments.pathsForPaste(files);
                 runOnUiThread(() -> {
+                    mAttachmentImportRunning = false;
+                    if (isFinishing() || isDestroyed()) return;
                     TerminalSession session = getCurrentSession();
-                    if (isOverlayTabActive()) {
-                        switchToTerminalTab(session);
-                    }
-                    if (session != null && session.getEmulator() != null) {
-                        session.getEmulator().paste(insertedPath);
-                        showToast("Inserted image: " + outFile.getName(), false);
+                    if (hasWindowFocus() && !isOverlayTabActive() && session != null
+                            && sessionHandle.equals(session.mHandle)
+                            && session.isRunning() && session.getEmulator() != null) {
+                        session.getEmulator().paste(paths);
+                        showToast(getString(R.string.attachment_inserted), false);
+                    } else {
+                        android.content.ClipboardManager clipboard =
+                            (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (clipboard != null) {
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                                getString(R.string.menu_attach_files), paths));
+                        }
+                        showToast(getString(clipboard != null ? R.string.attachment_copied : R.string.attachment_saved), true);
                     }
                 });
-            } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(this, "Image paste failed: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+            } catch (java.io.IOException | RuntimeException e) {
+                Logger.logStackTraceWithMessage(LOG_TAG, "Could not import attachments", e);
+                runOnUiThread(() -> {
+                    mAttachmentImportRunning = false;
+                    if (!isFinishing() && !isDestroyed()) showToast(getString(R.string.attachment_import_failed), true);
+                });
             }
-        }).start();
+        }, "terminal-attachments").start();
     }
 
     private void showTipsAndShortcutsDialog() {
@@ -3047,6 +3353,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         boolean autoFillEnabled = mTerminalView.isAutoFillEnabled();
 
+        menu.add(Menu.NONE, CONTEXT_MENU_COMMAND_HISTORY, Menu.NONE, R.string.terminal_command_history);
+        menu.add(Menu.NONE, CONTEXT_MENU_EDIT_EXTRA_KEYS, Menu.NONE, R.string.terminal_edit_extra_keys);
         menu.add(Menu.NONE, CONTEXT_MENU_SELECT_URL_ID, Menu.NONE, R.string.action_select_url);
         menu.add(Menu.NONE, CONTEXT_MENU_SHARE_TRANSCRIPT_ID, Menu.NONE, R.string.action_share_transcript);
         if (!DataUtils.isNullOrEmpty(mTerminalView.getStoredSelectedText()))
@@ -3076,6 +3384,14 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         TerminalSession session = getCurrentSession();
 
         switch (item.getItemId()) {
+            case CONTEXT_MENU_COMMAND_HISTORY:
+                mTermuxTerminalSessionActivityClient.showCommandHistory(session);
+                return true;
+            case CONTEXT_MENU_EDIT_EXTRA_KEYS:
+                File primary = TermuxConstants.TERMUX_PROPERTIES_PRIMARY_FILE;
+                File secondary = TermuxConstants.TERMUX_PROPERTIES_SECONDARY_FILE;
+                openExtraKeysConfiguration(primary.isFile() || !secondary.isFile() ? primary : secondary);
+                return true;
             case CONTEXT_MENU_SELECT_URL_ID:
                 mTermuxTerminalViewClient.showUrlSelection();
                 return true;

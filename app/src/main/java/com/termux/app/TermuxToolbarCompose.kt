@@ -46,11 +46,12 @@ internal fun TerminalToolbar(
     onNewBrowserTab: () -> Unit,
     onPackageManager: () -> Unit,
     onClearTerminal: () -> Unit,
-    onUploadImage: () -> Unit,
+    onAttachFiles: () -> Unit,
     onSpeechToText: () -> Unit,
     onToggleAutocorrect: () -> Unit,
     onTipsAndShortcuts: () -> Unit,
     onSettings: () -> Unit,
+    onTerminalSplit: (() -> Unit)? = null,
 ) {
     val palette = LocalWarpPalette.current
     var filesMenuOpen by remember { mutableStateOf(false) }
@@ -148,13 +149,14 @@ internal fun TerminalToolbar(
                 modifier = Modifier.outlinedMenuCard(),
             ) {
                 OutlinedMenuItems(
-                    items = listOf(
+                    items = listOfNotNull(
+                        onTerminalSplit?.let { stringResource(R.string.terminal_split) to it },
                         stringResource(R.string.menu_quick_commands) to onQuickCommands,
                         stringResource(R.string.toolbar_localhost) to onLocalhost,
                         stringResource(R.string.menu_new_dev_browser_tab) to onNewBrowserTab,
                         stringResource(R.string.menu_package_manager) to onPackageManager,
                         stringResource(R.string.menu_clear_terminal) to onClearTerminal,
-                        stringResource(R.string.menu_upload_image) to onUploadImage,
+                        stringResource(R.string.menu_attach_files) to onAttachFiles,
                         stringResource(R.string.menu_speech_to_text) to onSpeechToText,
                         stringResource(R.string.menu_toggle_autocorrect) to onToggleAutocorrect,
                         stringResource(R.string.menu_tips_and_shortcuts) to onTipsAndShortcuts,

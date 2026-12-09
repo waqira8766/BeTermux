@@ -535,6 +535,10 @@ fun EmbeddedDevBrowser(
 
     fun loadUrl(input: String) {
         val finalUrl = normalizeUrl(input)
+        val uri = Uri.parse(finalUrl)
+        if ((uri.scheme == "http" || uri.scheme == "https") &&
+            (uri.host == "127.0.0.1" || uri.host.equals("localhost", ignoreCase = true))
+        ) com.betermux.features.LocalhostServerManager.rememberLoopbackPort(uri.port)
         urlText = finalUrl
         currentUrl = finalUrl
         webViewRef?.loadUrl(finalUrl)

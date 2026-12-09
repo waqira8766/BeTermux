@@ -43,6 +43,7 @@ public final class SessionStatePersister {
         public boolean failsafe;
         public String  resumeCommand;
         public String  workspace;
+        public String  handle;
     }
 
     private static File stateFile() {
@@ -92,6 +93,7 @@ public final class SessionStatePersister {
                     if (ws != null) workspace = ws.getId();
                 }
                 o.put("workspace", workspace);
+                if (s.getTerminalSession() != null) o.put("handle", s.getTerminalSession().mHandle);
                 arr.put(o);
             }
             File directory = file.getParentFile();
@@ -226,6 +228,7 @@ public final class SessionStatePersister {
                 s.failsafe      = o.optBoolean("failsafe", false);
                 s.resumeCommand = o.optString("resume_command", "");
                 s.workspace     = o.optString("workspace", "");
+                s.handle        = o.optString("handle", "");
                 out.add(s);
             }
         } catch (Exception ignored) { }

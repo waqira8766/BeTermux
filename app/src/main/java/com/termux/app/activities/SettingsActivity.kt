@@ -422,6 +422,10 @@ private fun FeaturesScreen(activity: Activity, onBack: () -> Unit) {
             NtSwitch(context, BeTermuxSettings.KEY_URL_DETECTION_ENABLED, "URL Detection", "Long-press a URL in the terminal to open or copy it")
             NtSwitch(context, BeTermuxSettings.KEY_EXTRA_KEYS_VISIBLE, "Show Extra Keys Toolbar", "Show the ESC, TAB, arrow key row above the keyboard")
 
+            CategoryHeader("Gestures")
+            NtSwitch(context, BeTermuxSettings.KEY_PINCH_TERMINAL_ZOOM, "Pinch to zoom", "Change terminal font size with two fingers")
+            NtSwitch(context, BeTermuxSettings.KEY_TAP_TO_SHOW_KEYBOARD, "Tap to show keyboard", "Open the soft keyboard when tapping a terminal pane")
+
             CategoryHeader("Session Tabs")
             NtSwitch(context, BeTermuxSettings.KEY_SESSION_TABS, "Show Session Tabs", "Show session tab chips at the top")
             NtSwitch(context, BeTermuxSettings.KEY_SESSION_RENAME_ENABLED, "Session Renaming", "Long-press a session tab to rename it")

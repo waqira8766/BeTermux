@@ -15,6 +15,8 @@ public class BeTermuxSettings {
     public static final String KEY_URL_DETECTION_ENABLED     = "url_detection_enabled";
     public static final String KEY_SESSION_RENAME_ENABLED    = "session_rename_enabled";
     public static final String KEY_TEXT_EXPANSION_ENABLED    = "text_expansion_enabled";
+    public static final String KEY_PINCH_TERMINAL_ZOOM = "pinch_terminal_zoom";
+    public static final String KEY_TAP_TO_SHOW_KEYBOARD = "tap_to_show_keyboard";
     public static final String KEY_EXTRA_KEYS_VISIBLE        = "extra_keys_visible";
     public static final String KEY_KEEP_ALIVE_BACKGROUND     = "keep_alive_background";
     // Internal one-time gate: set once we have shown the battery-optimization nudge.
@@ -285,6 +287,8 @@ public class BeTermuxSettings {
             case KEY_SESSION_RENAME_ENABLED:       return isSessionRenameEnabled(ctx);
             case KEY_TEXT_EXPANSION_ENABLED:       return isTextExpansionEnabled(ctx);
             case KEY_EXTRA_KEYS_VISIBLE:           return isExtraKeysVisible(ctx);
+            case KEY_PINCH_TERMINAL_ZOOM:
+            case KEY_TAP_TO_SHOW_KEYBOARD:          return prefs(ctx).getBoolean(key, true);
             case KEY_KEEP_ALIVE_BACKGROUND:        return isKeepAliveInBackground(ctx);
             case KEY_AI_ENABLED:                   return isAiEnabled(ctx);
             case KEY_WORKSPACES_ENABLED:           return isWorkspacesEnabled(ctx);

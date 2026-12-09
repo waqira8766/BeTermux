@@ -181,6 +181,8 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
 
     @Override
     public float onScale(float scale) {
+        if (!com.betermux.features.BeTermuxSettings.get(mActivity,
+                com.betermux.features.BeTermuxSettings.KEY_PINCH_TERMINAL_ZOOM)) return 1.0f;
         if (scale < 0.9f || scale > 1.1f) {
             boolean increase = scale > 1.f;
             changeFontSize(increase);
@@ -197,8 +199,11 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
             return;
         }
 
-        TerminalEmulator term = mActivity.getCurrentSession().getEmulator();
-        if (!term.isMouseTrackingActive() && !e.isFromSource(InputDevice.SOURCE_MOUSE)) {
+        if (!com.betermux.features.BeTermuxSettings.get(mActivity,
+                com.betermux.features.BeTermuxSettings.KEY_TAP_TO_SHOW_KEYBOARD)) return;
+        TerminalSession session = mActivity.getCurrentSession();
+        TerminalEmulator term = session == null ? null : session.getEmulator();
+        if (term != null && !term.isMouseTrackingActive() && !e.isFromSource(InputDevice.SOURCE_MOUSE)) {
             if (ViewUtils.isFloatingMultiWindow(mActivity) && mActivity.getPreferences().isSoftKeyboardEnabled()) {
                 KeyboardUtils.clearDisableSoftKeyboardFlags(mActivity);
             }
@@ -641,7 +646,10 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
     public void changeFontSize(boolean increase) {
         mActivity.getPreferences().changeFontSize(increase);
         float zoom = com.betermux.features.BeTermuxSettings.getUiZoomFactor(mActivity);
-        mActivity.getTerminalView().setTextSize(Math.round(mActivity.getPreferences().getFontSize() * zoom));
+        int textSize = Math.round(mActivity.getPreferences().getFontSize() * zoom);
+        mActivity.getTerminalView().setTextSize(textSize);
+        com.termux.view.TerminalView companion = mActivity.getCompanionTerminalView();
+        if (companion != null) companion.setTextSize(textSize);
     }
 
 
@@ -732,31 +740,7 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
             }
         }
 
-        mActivity.getTerminalView().setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override
-            public void onFocusChange(View view, boolean hasFocus) {
-                // Force show soft keyboard if TerminalView or toolbar text input view has
-                // focus and close it if they don't
-                boolean textInputViewHasFocus = false;
-                final EditText textInputView =  mActivity.findViewById(R.id.terminal_toolbar_text_input);
-                if (textInputView != null) textInputViewHasFocus = textInputView.hasFocus();
-
-                if (hasFocus || textInputViewHasFocus) {
-                    if (mShowSoftKeyboardIgnoreOnce) {
-                        mShowSoftKeyboardIgnoreOnce = false; return;
-                    }
-                    Logger.logVerbose(LOG_TAG, "Showing soft keyboard on focus change");
-                } else {
-                    if (ViewUtils.isFloatingMultiWindow(mActivity) && !mActivity.hasWindowFocus()) {
-                        // Do not tear down the IME simply because another window took temporary focus in freeform mode
-                        return;
-                    }
-                    Logger.logVerbose(LOG_TAG, "Hiding soft keyboard on focus change");
-                }
-
-                KeyboardUtils.setSoftKeyboardVisibility(getShowSoftKeyboardRunnable(), mActivity, mActivity.getTerminalView(), hasFocus || textInputViewHasFocus);
-            }
-        });
+        installTerminalFocusListener(mActivity.getTerminalView());
 
         // Do not force show soft keyboard if termux-reload-settings command was run with hardware keyboard
         // or soft keyboard is to be hidden or is disabled
@@ -782,6 +766,36 @@ public class TermuxTerminalViewClient extends TermuxTerminalViewClientBase {
     }
 
 
+
+    public void installTerminalFocusListener(com.termux.view.TerminalView pane) {
+        pane.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View view, boolean hasFocus) {
+                if (hasFocus) mActivity.onTerminalPaneFocused(pane);
+                else if (mActivity.getTerminalView() != pane) return;
+                // Force show soft keyboard if TerminalView or toolbar text input view has
+                // focus and close it if they don't
+                boolean textInputViewHasFocus = false;
+                final EditText textInputView =  mActivity.findViewById(R.id.terminal_toolbar_text_input);
+                if (textInputView != null) textInputViewHasFocus = textInputView.hasFocus();
+
+                if (hasFocus || textInputViewHasFocus) {
+                    if (mShowSoftKeyboardIgnoreOnce) {
+                        mShowSoftKeyboardIgnoreOnce = false; return;
+                    }
+                    Logger.logVerbose(LOG_TAG, "Showing soft keyboard on focus change");
+                } else {
+                    if (ViewUtils.isFloatingMultiWindow(mActivity) && !mActivity.hasWindowFocus()) {
+                        // Do not tear down the IME simply because another window took temporary focus in freeform mode
+                        return;
+                    }
+                    Logger.logVerbose(LOG_TAG, "Hiding soft keyboard on focus change");
+                }
+
+                KeyboardUtils.setSoftKeyboardVisibility(getShowSoftKeyboardRunnable(), mActivity, mActivity.getTerminalView(), hasFocus || textInputViewHasFocus);
+            }
+        });
+    }
 
     public void setTerminalCursorBlinkerState(boolean start) {
         if (start) {

@@ -1502,13 +1502,23 @@ private fun MarkdownViewer(
     onSaved: () -> Unit,
 ) {
     val context = LocalContext.current
-    var initialText by remember(file) { mutableStateOf(readFile(file)) }
-    var text by remember(file) { mutableStateOf(initialText) }
+    val document = rememberEditorDocument(file)
+    val initialText = document.original
+    val text = document.text
     val isModified = text != initialText
+    val draftDirectory = remember(context) { File(context.filesDir, "editor-drafts") }
+    val saveDocument = editorSaveAction(file, document, onSaved)
     var showPreview by remember { mutableStateOf(true) }
     var confirmExitDialog by remember { mutableStateOf(false) }
 
+    if (!document.loaded) {
+        BackHandler { onClose() }
+        EditorLoading(document, onClose)
+        return
+    }
+
     fun tryExit() {
+        if (document.saving) return
         if (isModified) {
             confirmExitDialog = true
         } else {
@@ -1578,17 +1588,8 @@ private fun MarkdownViewer(
 
                     if (!showPreview) {
                         IconButton(
-                            onClick = {
-                                try {
-                                    file.writeText(text)
-                                    initialText = text
-                                    onSaved()
-                                    Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, "Save error: ${e.message}", Toast.LENGTH_LONG).show()
-                                }
-                            },
-                            enabled = isModified
+                            onClick = { saveDocument() },
+                        enabled = document.loaded && isModified && !document.saving
                         ) {
                             Icon(
                                 Icons.Filled.Save,
@@ -1643,7 +1644,12 @@ private fun MarkdownViewer(
             } else {
                 BasicTextField(
                     value = text,
-                    onValueChange = { text = it },
+                    onValueChange = {
+                        if (it.length <= EditableDocument.MAX_BYTES) {
+                            document.text = it
+                            EditorDrafts.schedule(draftDirectory, file, EditorDrafts.Draft(initialText, it))
+                        }
+                    },
                     textStyle = TextStyle(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.sp,
@@ -1669,7 +1675,8 @@ private fun MarkdownViewer(
             confirmButton = {
                 TextButton(onClick = {
                     confirmExitDialog = false
-                    onClose()
+                    EditorDrafts.schedule(draftDirectory, file, null)
+                        onClose()
                 }) { Text("Discard", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
@@ -1899,14 +1906,35 @@ private fun TextEditorView(
     onSaved: () -> Unit,
 ) {
     val context = LocalContext.current
-    var initialText by remember(file) { mutableStateOf(readFile(file)) }
-    var text by remember(file) { mutableStateOf(initialText) }
+    val document = rememberEditorDocument(file)
+    val initialText = document.original
+    val text = document.text
     val isModified = text != initialText
+    val draftDirectory = remember(context) { File(context.filesDir, "editor-drafts") }
+    val saveDocument = editorSaveAction(file, document, onSaved)
+    val undo = remember(file) { androidx.compose.runtime.mutableStateListOf<String>() }
+    var replaceOpen by remember { mutableStateOf(false) }
+
+    fun edit(updated: String) {
+        if (updated == text || updated.length > EditableDocument.MAX_BYTES) return
+        if (undo.size >= 12) undo.removeAt(0)
+        undo.add(text)
+        document.text = updated
+        EditorDrafts.schedule(draftDirectory, file, EditorDrafts.Draft(initialText, updated))
+    }
+
     var lineWrap by remember { mutableStateOf(true) }
     var overflowOpen by remember { mutableStateOf(false) }
     var confirmExitDialog by remember { mutableStateOf(false) }
 
+    if (!document.loaded) {
+        BackHandler { onClose() }
+        EditorLoading(document, onClose)
+        return
+    }
+
     fun tryExit() {
+        if (document.saving) return
         if (isModified) {
             confirmExitDialog = true
         } else {
@@ -1969,17 +1997,8 @@ private fun TextEditorView(
                 },
                 actions = {
                     IconButton(
-                        onClick = {
-                            try {
-                                file.writeText(text)
-                                initialText = text
-                                onSaved()
-                                Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Save error: ${e.message}", Toast.LENGTH_LONG).show()
-                            }
-                        },
-                        enabled = isModified
+                        onClick = { saveDocument() },
+                        enabled = document.loaded && isModified && !document.saving
                     ) {
                         Icon(
                             Icons.Filled.Save,
@@ -1998,6 +2017,19 @@ private fun TextEditorView(
                         DropdownMenuItem(
                             text = { Text(if (lineWrap) "Disable word wrap" else "Enable word wrap") },
                             onClick = { lineWrap = !lineWrap; overflowOpen = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Find and replace") },
+                            onClick = { overflowOpen = false; replaceOpen = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Undo") },
+                            enabled = undo.isNotEmpty(),
+                            onClick = {
+                                overflowOpen = false
+                                document.text = undo.removeAt(undo.lastIndex)
+                                EditorDrafts.schedule(draftDirectory, file, EditorDrafts.Draft(initialText, document.text))
+                            }
                         )
                         MenuItemDivider()
                         DropdownMenuItem(
@@ -2049,7 +2081,9 @@ private fun TextEditorView(
                 .padding(padding)
                 .background(Color(0xFF0F1115))
         ) {
-            val lines = remember(text) { text.lines() }
+            val lineNumbers = remember(text) {
+                (1..(text.count { it == '\n' } + 1)).joinToString("\n")
+            }
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2062,15 +2096,14 @@ private fun TextEditorView(
                         .padding(horizontal = 8.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.End
                 ) {
-                    lines.indices.forEach { index ->
-                        Text(
-                            text = "${index + 1}",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            color = Color(0xFF5A6270),
-                            lineHeight = 20.sp
-                        )
-                    }
+                    Text(
+                        text = lineNumbers,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 20.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    )
                 }
 
                 // Text / Code editor input
@@ -2082,7 +2115,7 @@ private fun TextEditorView(
                 ) {
                     BasicTextField(
                         value = text,
-                        onValueChange = { text = it },
+                        onValueChange = ::edit,
                         modifier = Modifier.fillMaxWidth(),
                         textStyle = TextStyle(
                             fontFamily = FontFamily.Monospace,
@@ -2098,6 +2131,7 @@ private fun TextEditorView(
     }
     }
 
+    if (replaceOpen) EditorReplaceDialog(text, ::edit) { replaceOpen = false }
     if (confirmExitDialog) {
         AlertDialog(
             onDismissRequest = { confirmExitDialog = false },
@@ -2106,7 +2140,8 @@ private fun TextEditorView(
             confirmButton = {
                 TextButton(onClick = {
                     confirmExitDialog = false
-                    onClose()
+                    EditorDrafts.schedule(draftDirectory, file, null)
+                        onClose()
                 }) { Text("Discard") }
             },
             dismissButton = {
@@ -2362,12 +2397,6 @@ private fun isTextFile(file: File): Boolean {
     }
     val ext = name.substringAfterLast('.')
     return ext in TEXT_EXTENSIONS
-}
-
-private fun readFile(file: File): String = try {
-    file.readText()
-} catch (e: Exception) {
-    ""
 }
 
 private fun deleteRecursive(f: File): Boolean {

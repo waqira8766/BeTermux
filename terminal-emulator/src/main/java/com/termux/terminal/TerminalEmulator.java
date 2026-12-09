@@ -186,7 +186,29 @@ public final class TerminalEmulator {
     private int mArgsSubParamsBitSet = 0;
 
     /** Holds OSC and device control arguments, which can be strings. */
+    // The OSC buffer bounds the encoded payload. Keep a separate, small bound on scrollback images.
+    private final java.util.ArrayDeque<InlineImage> mInlineImages = new java.util.ArrayDeque<>();
+    private final java.util.Collection<InlineImage> mInlineImageView =
+        java.util.Collections.unmodifiableCollection(mInlineImages);
+
+    public static final class InlineImage {
+        public final long row;
+        public final int lines;
+        public final String base64;
+
+        InlineImage(long row, int lines, String base64) {
+            this.row = row;
+            this.lines = lines;
+            this.base64 = base64;
+        }
+    }
+
+    public java.util.Collection<InlineImage> getInlineImages() {
+        return mInlineImageView;
+    }
+
     private final StringBuilder mOSCOrDeviceControlArgs = new StringBuilder();
+    private boolean mOscOverflow;
 
     /**
      * True if the current escape sequence should continue, false if the current escape sequence should be terminated.
@@ -416,6 +438,7 @@ public final class TerminalEmulator {
             throw new IllegalArgumentException("rows=" + rows + ", columns=" + columns);
         }
 
+        mInlineImages.clear(); // Images use absolute rows from before reflow.
         if (mRows != rows) {
             mRows = rows;
             mTopMargin = 0;
@@ -1514,6 +1537,7 @@ public final class TerminalEmulator {
                 setDecsetinternalBit(DECSET_BIT_APPLICATION_KEYPAD, true);
                 break;
             case ']': // OSC
+                mOscOverflow = false;
                 mOSCOrDeviceControlArgs.setLength(0);
                 continueSequence(ESC_OSC);
                 break;
@@ -1627,6 +1651,7 @@ public final class TerminalEmulator {
                         break;
                     case 2: // Erase all of the display - all lines are erased, changed to single-width, and the cursor does not
                         // move..
+                        if (!isAlternateBufferActive()) mInlineImages.clear();
                         blockClear(0, 0, mColumns, mRows);
                         break;
                     case 3: // Delete all lines saved in the scrollback buffer (xterm etc)
@@ -2044,6 +2069,10 @@ public final class TerminalEmulator {
 
     /** An Operating System Controls (OSC) Set Text Parameters. May come here from BEL or ST. */
     private void doOscSetTextParameters(String bellOrStringTerminator) {
+        if (mOscOverflow) {
+            finishSequence();
+            return;
+        }
         int value = -1;
         String textParameter = "";
         // Extract initial $value from initial "$value;..." string.
@@ -2192,6 +2221,9 @@ public final class TerminalEmulator {
                     }
                 }
                 break;
+            case 1337: // iTerm-style inline File. Small single-sequence images only.
+                handleInlineImage(textParameter);
+                break;
             case 133: // OSC 133 ; A|B|C|D ... -> FinalTerm / shell integration markers.
                 handleOsc133(textParameter);
                 break;
@@ -2200,6 +2232,40 @@ public final class TerminalEmulator {
                 break;
         }
         finishSequence();
+    }
+
+    private void handleInlineImage(String parameter) {
+        if (isAlternateBufferActive() || mTopMargin != 0 || mBottomMargin != mRows
+                || mLeftMargin != 0 || mRightMargin != mColumns || mCursorCol != 0
+                || !parameter.startsWith("File=")) return;
+        int colon = parameter.indexOf(':');
+        if (colon < 0 || colon == parameter.length() - 1) return;
+        int lines = 4;
+        boolean inline = false;
+        for (String attribute : parameter.substring(5, colon).split(";")) {
+            if ("inline=1".equals(attribute)) inline = true;
+            if (attribute.startsWith("height=")) {
+                try {
+                    lines = Math.max(1, Math.min(8, Integer.parseInt(attribute.substring(7))));
+                } catch (NumberFormatException ignored) {
+                    // Heights specified in pixels, percentages, or auto use the default.
+                }
+            }
+        }
+        String data = parameter.substring(colon + 1);
+        if (!inline || !data.matches("[A-Za-z0-9+/]+={0,2}")) return;
+        long startRow = getTotalTranscriptRows() + mCursorRow;
+        for (int i = 0; i < lines; i++) {
+            blockClear(0, mCursorRow, mColumns);
+            doLinefeed();
+        }
+        while (!mInlineImages.isEmpty() && mInlineImages.peekFirst().row < getOldestRetainedAbsoluteRow()) {
+            mInlineImages.removeFirst();
+        }
+        long endRow = startRow + lines;
+        mInlineImages.removeIf(existing -> existing.row < endRow && existing.row + existing.lines > startRow);
+        if (mInlineImages.size() == 8) mInlineImages.removeFirst();
+        mInlineImages.addLast(new InlineImage(startRow, lines, data));
     }
 
     private void handleOsc133(String param) {
@@ -2396,12 +2462,12 @@ public final class TerminalEmulator {
     }
 
     private void collectOSCArgs(int b) {
-        if (mOSCOrDeviceControlArgs.length() < MAX_OSC_STRING_LENGTH) {
+        if (mOSCOrDeviceControlArgs.length() + Character.charCount(b) <= MAX_OSC_STRING_LENGTH && !mOscOverflow) {
             mOSCOrDeviceControlArgs.appendCodePoint(b);
-            continueSequence(mEscapeState);
         } else {
-            unknownSequence(b);
+            mOscOverflow = true;
         }
+        continueSequence(mEscapeState);
     }
 
     private void unimplementedSequence(int b) {
@@ -2649,6 +2715,7 @@ public final class TerminalEmulator {
 
     /** Reset terminal state so user can interact with it regardless of present state. */
     public void reset() {
+        mInlineImages.clear();
         setCursorStyle();
         mArgIndex = 0;
         mContinueSequence = false;

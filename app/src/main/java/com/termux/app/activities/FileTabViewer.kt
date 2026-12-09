@@ -831,9 +831,15 @@ private fun MarkdownTabViewer(
     onSaved: () -> Unit
 ) {
     val context = LocalContext.current
-    var initialText by remember(file) { mutableStateOf(readFileSafe(file)) }
-    var text by remember(file) { mutableStateOf(initialText) }
-    val isModified = text != initialText
+    val document = rememberEditorDocument(file)
+    val saveDocument = editorSaveAction(file, document, onSaved)
+    val draftDirectory = remember(context) { File(context.filesDir, "editor-drafts") }
+    if (!document.loaded) {
+        EditorLoading(document, onClose)
+        return
+    }
+    val text = document.text
+    val isModified = text != document.original
     var showPreview by remember { mutableStateOf(true) }
 
     Scaffold(
@@ -875,17 +881,8 @@ private fun MarkdownTabViewer(
                     }
                     if (!showPreview) {
                         IconButton(
-                            onClick = {
-                                try {
-                                    file.writeText(text)
-                                    initialText = text
-                                    onSaved()
-                                    Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, "Save error: ${e.message}", Toast.LENGTH_LONG).show()
-                                }
-                            },
-                            enabled = isModified
+                            onClick = saveDocument,
+                        enabled = isModified && !document.saving
                         ) {
                             Icon(
                                 Icons.Filled.Save,
@@ -939,7 +936,12 @@ private fun MarkdownTabViewer(
             } else {
                 BasicTextField(
                     value = text,
-                    onValueChange = { text = it },
+                    onValueChange = {
+                        if (it.length <= EditableDocument.MAX_BYTES) {
+                            document.text = it
+                            EditorDrafts.schedule(draftDirectory, file, EditorDrafts.Draft(document.original, it))
+                        }
+                    },
                     textStyle = TextStyle(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.sp,
@@ -968,9 +970,15 @@ private fun HtmlTabViewer(
     onSaved: () -> Unit
 ) {
     val context = LocalContext.current
-    var initialText by remember(file) { mutableStateOf(readFileSafe(file)) }
-    var text by remember(file) { mutableStateOf(initialText) }
-    val isModified = text != initialText
+    val document = rememberEditorDocument(file)
+    val saveDocument = editorSaveAction(file, document, onSaved)
+    val draftDirectory = remember(context) { File(context.filesDir, "editor-drafts") }
+    if (!document.loaded) {
+        EditorLoading(document, onClose)
+        return
+    }
+    val text = document.text
+    val isModified = text != document.original
     var showPreview by remember { mutableStateOf(true) }
 
     Scaffold(
@@ -1003,17 +1011,8 @@ private fun HtmlTabViewer(
                     }
                     if (!showPreview) {
                         IconButton(
-                            onClick = {
-                                try {
-                                    file.writeText(text)
-                                    initialText = text
-                                    onSaved()
-                                    Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, "Save error: ${e.message}", Toast.LENGTH_LONG).show()
-                                }
-                            },
-                            enabled = isModified
+                            onClick = saveDocument,
+                        enabled = isModified && !document.saving
                         ) {
                             Icon(
                                 Icons.Filled.Save,
@@ -1060,7 +1059,12 @@ private fun HtmlTabViewer(
             } else {
                 BasicTextField(
                     value = text,
-                    onValueChange = { text = it },
+                    onValueChange = {
+                        if (it.length <= EditableDocument.MAX_BYTES) {
+                            document.text = it
+                            EditorDrafts.schedule(draftDirectory, file, EditorDrafts.Draft(document.original, it))
+                        }
+                    },
                     textStyle = TextStyle(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 13.sp,
@@ -1357,20 +1361,32 @@ private fun CodeTextTabViewer(
 ) {
     val context = LocalContext.current
     val ext = remember(file.name) { file.name.substringAfterLast('.', "").lowercase() }
-    var initialText by remember(file) { mutableStateOf(readFileSafe(file)) }
-    var textFieldValue by remember(file) { mutableStateOf(TextFieldValue(initialText, TextRange(0))) }
-    val text = textFieldValue.text
-    val isModified = text != initialText
+    val document = rememberEditorDocument(file)
+    val saveDocument = editorSaveAction(file, document, onSaved)
+    val draftDirectory = remember(context) { File(context.filesDir, "editor-drafts") }
+    if (!document.loaded) {
+        EditorLoading(document, onClose)
+        return
+    }
+    val text = document.text
+    val isModified = text != document.original
+    var textFieldValue by remember(file) { mutableStateOf(TextFieldValue(text, TextRange(0))) }
+    var replaceOpen by remember { mutableStateOf(false) }
     var lineWrap by remember { mutableStateOf(false) }
 
     val undoStack = remember { mutableStateListOf<String>() }
     val redoStack = remember { mutableStateListOf<String>() }
 
     fun updateText(newVal: TextFieldValue, addToUndo: Boolean = true) {
+        if (newVal.text.length > EditableDocument.MAX_BYTES) return
         if (addToUndo && newVal.text != textFieldValue.text) {
             undoStack.add(textFieldValue.text)
-            if (undoStack.size > 50) undoStack.removeAt(0)
+            if (undoStack.size > 12) undoStack.removeAt(0)
             redoStack.clear()
+        }
+        if (newVal.text != document.text) {
+            document.text = newVal.text
+            EditorDrafts.schedule(draftDirectory, file, EditorDrafts.Draft(document.original, newVal.text))
         }
         textFieldValue = newVal
     }
@@ -1411,17 +1427,8 @@ private fun CodeTextTabViewer(
                 },
                 actions = {
                     IconButton(
-                        onClick = {
-                            try {
-                                file.writeText(text)
-                                initialText = text
-                                onSaved()
-                                Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Save error: ${e.message}", Toast.LENGTH_LONG).show()
-                            }
-                        },
-                        enabled = isModified
+                        onClick = saveDocument,
+                        enabled = isModified && !document.saving
                     ) {
                         Icon(
                             Icons.Filled.Save,
@@ -1429,6 +1436,7 @@ private fun CodeTextTabViewer(
                             tint = if (isModified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                         )
                     }
+                    androidx.compose.material3.TextButton(onClick = { replaceOpen = true }) { Text("Find") }
                     IconButton(onClick = { lineWrap = !lineWrap }) {
                         Icon(
                             Icons.Filled.MoreVert,
@@ -1526,7 +1534,9 @@ private fun CodeTextTabViewer(
                 .padding(padding)
                 .background(Color(0xFF0F1115))
         ) {
-            val lines = remember(text) { text.lines() }
+            val lineNumbers = remember(text) {
+                (1..(text.count { it == '\n' } + 1)).joinToString("\n")
+            }
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1539,15 +1549,14 @@ private fun CodeTextTabViewer(
                         .padding(horizontal = 8.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.End
                 ) {
-                    lines.indices.forEach { index ->
-                        Text(
-                            text = "${index + 1}",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            color = Color(0xFF5A6270),
-                            lineHeight = 20.sp
-                        )
-                    }
+                    Text(
+                        lineNumbers,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 20.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    )
                 }
 
                 // Text / Code editor input with Syntax Highlighting
@@ -1574,6 +1583,7 @@ private fun CodeTextTabViewer(
             }
         }
     }
+    if (replaceOpen) EditorReplaceDialog(text, { updateText(TextFieldValue(it)) }) { replaceOpen = false }
 }
 
 
@@ -1696,12 +1706,6 @@ fun highlightSyntax(code: String, ext: String): AnnotatedString {
 // -------------------------------------------------------------------------------------------------
 // PARSER & UTILITY HELPERS
 // -------------------------------------------------------------------------------------------------
-
-private fun readFileSafe(file: File): String = try {
-    file.readText()
-} catch (e: Exception) {
-    ""
-}
 
 private fun formatMs(ms: Int): String {
     val totalSec = ms / 1000

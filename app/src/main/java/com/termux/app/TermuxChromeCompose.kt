@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.betermux.compose.BeTermuxComposeTheme
 import com.betermux.compose.outlinedMenuCard
+import com.betermux.theme.rememberReduceMotion
 import com.betermux.theme.LocalWarpPalette
 import com.termux.R
 
@@ -102,8 +103,9 @@ interface TermuxChromeCallbacks {
     fun onQuickCommands()
     fun onNewBrowserTab()
     fun onOpenPackageManager()
+    fun onTerminalSplit()
     fun onClearTerminal()
-    fun onUploadImage()
+    fun onAttachFiles()
     fun onSpeechToText()
     fun onToggleAutocorrect()
     fun onTipsAndShortcuts()
@@ -119,6 +121,7 @@ interface TermuxChromeCallbacks {
     fun onShareFileTab(index: Int)
     fun onCopyFileTabPath(index: Int)
     fun onCloseLocalhostTab()
+    fun onDockLivePort(port: Int)
     fun onOpenLivePort(port: Int)
     fun onStopLivePort(port: Int)
 }
@@ -267,7 +270,8 @@ internal fun TermuxTopChrome(
             onNewBrowserTab = callbacks::onNewBrowserTab,
             onPackageManager = callbacks::onOpenPackageManager,
             onClearTerminal = callbacks::onClearTerminal,
-            onUploadImage = callbacks::onUploadImage,
+            onTerminalSplit = callbacks::onTerminalSplit,
+            onAttachFiles = callbacks::onAttachFiles,
             onSpeechToText = callbacks::onSpeechToText,
             onToggleAutocorrect = callbacks::onToggleAutocorrect,
             onTipsAndShortcuts = callbacks::onTipsAndShortcuts,
@@ -336,7 +340,8 @@ internal fun TermuxStatusLine(
                         onNewBrowserTab = callbacks::onNewBrowserTab,
                         onPackageManager = callbacks::onOpenPackageManager,
                         onClearTerminal = callbacks::onClearTerminal,
-                        onUploadImage = callbacks::onUploadImage,
+                        onTerminalSplit = callbacks::onTerminalSplit,
+                        onAttachFiles = callbacks::onAttachFiles,
                         onSpeechToText = callbacks::onSpeechToText,
                         onToggleAutocorrect = callbacks::onToggleAutocorrect,
                         onTipsAndShortcuts = callbacks::onTipsAndShortcuts,
@@ -372,11 +377,13 @@ internal fun TermuxTabStripRow(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(activeTabKey, tabs.size) {
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(activeTabKey, tabs.size, reduceMotion) {
         val key = activeTabKey ?: return@LaunchedEffect
         val activeIdx = tabs.indexOfFirst { it.key == key }
         if (activeIdx >= 0) {
-            listState.animateScrollToItem(activeIdx)
+            if (reduceMotion) listState.scrollToItem(activeIdx)
+            else listState.animateScrollToItem(activeIdx)
         }
     }
 
@@ -627,6 +634,7 @@ private fun LivePortChip(
                 items = listOf(
                     stringResource(R.string.menu_stop_server) to { callbacks.onStopLivePort(server.port) },
                     stringResource(R.string.menu_open_dev_browser) to { callbacks.onOpenLivePort(server.port) },
+                    stringResource(R.string.preview_dock) to { callbacks.onDockLivePort(server.port) },
                     stringResource(R.string.menu_open_localhost_tab) to callbacks::onOpenLocalhost,
                 ),
                 onDismiss = { menuExpanded = false },
@@ -677,7 +685,7 @@ private fun AddTabChip(callbacks: TermuxChromeCallbacks) {
                     stringResource(R.string.menu_new_dev_browser_tab) to callbacks::onNewBrowserTab,
                     stringResource(R.string.toolbar_localhost) to callbacks::onOpenLocalhost,
                     stringResource(R.string.files_menu_description) to callbacks::onOpenFileManager,
-                    stringResource(R.string.menu_upload_image) to callbacks::onUploadImage,
+                    stringResource(R.string.menu_attach_files) to callbacks::onAttachFiles,
                 ),
                 onDismiss = { menuExpanded = false },
             )

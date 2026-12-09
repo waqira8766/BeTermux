@@ -326,7 +326,7 @@ class TermuxSessionNavigationUiTest {
         composeRule.onNodeWithText("Files").assertIsDisplayed().performClick()
 
         composeRule.onNodeWithContentDescription("New tab").performClick()
-        composeRule.onNodeWithText("Upload / Paste Image").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Attach files").assertIsDisplayed().performClick()
 
         composeRule.runOnIdle {
             assertEquals(1, callbacks.localhostCalls)
@@ -366,8 +366,9 @@ class TermuxSessionNavigationUiTest {
         override fun onQuickCommands() = Unit
         override fun onNewBrowserTab() { newBrowserTabCalls++ }
         override fun onOpenPackageManager() = Unit
+        override fun onTerminalSplit() = Unit
         override fun onClearTerminal() = Unit
-        override fun onUploadImage() { uploadImageCalls++ }
+        override fun onAttachFiles() { uploadImageCalls++ }
         override fun onSpeechToText() = Unit
         override fun onToggleAutocorrect() = Unit
         override fun onTipsAndShortcuts() = Unit
@@ -383,6 +384,7 @@ class TermuxSessionNavigationUiTest {
         override fun onShareFileTab(index: Int) = Unit
         override fun onCopyFileTabPath(index: Int) = Unit
         override fun onCloseLocalhostTab() = Unit
+        override fun onDockLivePort(port: Int) = Unit
         override fun onOpenLivePort(port: Int) { openedPorts += port }
         override fun onStopLivePort(port: Int) { stoppedPorts += port }
     }

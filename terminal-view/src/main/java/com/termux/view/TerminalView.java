@@ -312,6 +312,7 @@ public final class TerminalView extends View {
      */
     public boolean attachSession(TerminalSession session) {
         if (session == mTermSession) return false;
+        mInlineBitmaps.evictAll();
         mTopRow = 0;
 
         mTermSession = session;
@@ -582,6 +583,12 @@ public final class TerminalView extends View {
      *
      * @param textSize the new font size, in density-independent pixels.
      */
+    public void copyAppearanceFrom(TerminalView source) {
+        if (source.mRenderer != null) {
+            mRenderer = new TerminalRenderer(source.mRenderer.mTextSize, source.mRenderer.mTypeface);
+        }
+    }
+
     public void setTextSize(int textSize) {
         mRenderer = new TerminalRenderer(textSize, mRenderer == null ? Typeface.MONOSPACE : mRenderer.mTypeface);
         updateSize();
@@ -1089,6 +1096,48 @@ public final class TerminalView extends View {
         }
     }
 
+    private final android.util.LruCache<TerminalEmulator.InlineImage, android.graphics.Bitmap> mInlineBitmaps =
+        new android.util.LruCache<>(4);
+    private final android.graphics.RectF mInlineImageBounds = new android.graphics.RectF();
+    private final android.graphics.Paint mInlineImagePaint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+
+    private void drawInlineImages(Canvas canvas) {
+        if (mEmulator.isAlternateBufferActive()) return;
+        for (TerminalEmulator.InlineImage item : mEmulator.getInlineImages()) {
+            long row = item.row - mEmulator.getTotalTranscriptRows() - mTopRow;
+            if (row + item.lines <= 0 || row >= mEmulator.mRows) continue;
+            android.graphics.Bitmap bitmap = mInlineBitmaps.get(item);
+            if (bitmap == null) {
+                bitmap = decodeInlineImage(item.base64);
+                if (bitmap == null) continue;
+                mInlineBitmaps.put(item, bitmap);
+            }
+            float availableHeight = item.lines * mRenderer.mFontLineSpacing;
+            float scale = Math.min(1f, Math.min(getWidth() / (float) bitmap.getWidth(), availableHeight / bitmap.getHeight()));
+            float top = row * mRenderer.mFontLineSpacing + mRenderer.mFontLineSpacingAndAscent
+                - mRenderer.mFontLineSpacing;
+            mInlineImageBounds.set(0, top, bitmap.getWidth() * scale, top + bitmap.getHeight() * scale);
+            canvas.drawBitmap(bitmap, null, mInlineImageBounds, mInlineImagePaint);
+        }
+    }
+
+    private static android.graphics.Bitmap decodeInlineImage(String encoded) {
+        try {
+            byte[] bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+            int size = Math.max(options.outWidth, options.outHeight);
+            if (options.outWidth <= 0 || options.outHeight <= 0 || size > 4096) return null;
+            options.inJustDecodeBounds = false;
+            options.inSampleSize = 1;
+            while (size / options.inSampleSize > 256) options.inSampleSize *= 2;
+            return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         if (mEmulator == null) {
@@ -1102,6 +1151,7 @@ public final class TerminalView extends View {
 
             mRenderer.render(mEmulator, canvas, mTopRow, sel[0], sel[1], sel[2], sel[3]);
 
+            drawInlineImages(canvas);
             // render the text selection handles
             renderTextSelection();
         }

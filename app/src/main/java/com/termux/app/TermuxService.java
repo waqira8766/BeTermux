@@ -78,6 +78,7 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
     private final IBinder mBinder = new LocalBinder();
 
     private final Handler mHandler = new Handler();
+    private final java.util.Map<String, String> mRestoredTerminalHandles = new java.util.HashMap<>();
 
 
     /** The full implementation of the {@link TerminalSessionClient} interface to be used by {@link TerminalSession}
@@ -453,6 +454,10 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
                 );
                 executionCommand.shellName = s.name;
                 TermuxSession newSession = createTermuxSessionInternal(executionCommand, true);
+
+                if (newSession != null && newSession.getTerminalSession() != null && !s.handle.isEmpty()) {
+                    mRestoredTerminalHandles.put(s.handle, newSession.getTerminalSession().mHandle);
+                }
 
                 if (newSession != null && s.workspace != null && !s.workspace.isEmpty()) {
                     TerminalSession restoredTerminalSession = newSession.getTerminalSession();
@@ -1081,6 +1086,13 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
                 return i;
         }
         return -1;
+    }
+
+    @Nullable
+    TerminalSession resolveSavedTerminalHandle(String handle) {
+        TerminalSession session = getTerminalSessionForHandle(handle);
+        if (session != null) return session;
+        return getTerminalSessionForHandle(mRestoredTerminalHandles.get(handle));
     }
 
     public synchronized TerminalSession getTerminalSessionForHandle(String sessionHandle) {

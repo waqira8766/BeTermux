@@ -127,8 +127,45 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
         TermuxActivity.markSessionActive(changedSession);
         if (!mActivity.isVisible()) return;
 
-        if (mActivity.getCurrentSession() == changedSession) mActivity.getTerminalView().onScreenUpdated();
+        if (mActivity.getCurrentSession() == changedSession) {
+            mActivity.getTerminalView().onScreenUpdated();
+        } else {
+            com.termux.view.TerminalView companion = mActivity.getCompanionTerminalView();
+            if (companion != null && companion.isShown() && companion.getCurrentSession() == changedSession) {
+                companion.onScreenUpdated();
+            }
+        }
         mActivity.notifyPipUpdate(changedSession);
+    }
+
+    private final java.util.WeakHashMap<TerminalSession, java.util.ArrayDeque<String>> mCommandHistory =
+        new java.util.WeakHashMap<>();
+
+    @Override
+    public void onOsc133Event(@NonNull TerminalSession session, @NonNull com.termux.terminal.Osc133Event event) {
+        if (event.type != com.termux.terminal.Osc133Event.TYPE_COMMAND_EXECUTED || event.commandLine == null) return;
+        String command = event.commandLine.trim();
+        if (command.isEmpty() || command.length() > 4096
+                || command.chars().anyMatch(Character::isISOControl)) return;
+        java.util.ArrayDeque<String> history = mCommandHistory.computeIfAbsent(session, key -> new java.util.ArrayDeque<>());
+        if (command.equals(history.peekFirst())) return;
+        if (history.size() == 80) history.removeLast();
+        history.addFirst(command);
+    }
+
+    public void showCommandHistory(TerminalSession session) {
+        java.util.ArrayDeque<String> history = mCommandHistory.get(session);
+        if (history == null || history.isEmpty()) {
+            mActivity.showToast(mActivity.getString(R.string.terminal_command_history_empty), true);
+            return;
+        }
+        String[] choices = history.toArray(new String[0]);
+        com.termux.app.TermuxDialogsCompose.showActionListDialog(mActivity,
+            mActivity.getString(R.string.terminal_command_history), choices, index -> {
+                if (mActivity.getCurrentSession() == session && session.isRunning() && session.getEmulator() != null) {
+                    session.getEmulator().paste(choices[index]);
+                }
+            }, null);
     }
 
     @Override
@@ -229,8 +266,12 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
 
     @Override
     public void onColorsChanged(@NonNull TerminalSession changedSession) {
-        if (mActivity.getCurrentSession() == changedSession)
+        if (mActivity.getCurrentSession() == changedSession) {
             updateBackgroundColor();
+        } else {
+            com.termux.view.TerminalView companion = mActivity.getCompanionTerminalView();
+            if (companion != null && companion.getCurrentSession() == changedSession) companion.invalidate();
+        }
     }
 
     @Override
@@ -305,7 +346,9 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
     public void setCurrentSession(TerminalSession session) {
         if (session == null) return;
 
-        if (mActivity.getTerminalView().attachSession(session)) {
+        boolean switchedPane = mActivity.prepareTerminalPane(session);
+        boolean attached = mActivity.getTerminalView().attachSession(session);
+        if (switchedPane || attached) {
             // notify about switched session if not already displaying the session
             notifyOfSessionChange();
         }
@@ -683,6 +726,11 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
 
             final Typeface newTypeface = (fontFile.exists() && fontFile.length() > 0) ? Typeface.createFromFile(fontFile) : Typeface.MONOSPACE;
             mActivity.getTerminalView().setTypeface(newTypeface);
+            com.termux.view.TerminalView companion = mActivity.getCompanionTerminalView();
+            if (companion != null) {
+                companion.setTypeface(newTypeface);
+                companion.invalidate();
+            }
         } catch (Exception e) {
             Logger.logStackTraceWithMessage(LOG_TAG, "Error in checkForFontAndColors()", e);
         }

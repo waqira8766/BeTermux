@@ -28,6 +28,15 @@ BeTermux is a customized terminal emulator for Android with a modern Warp-inspir
 
 ## Features
 
+### Development workspace
+
+- **Split terminal** under **More** opens two live sessions. Drag the divider or focus it and use the arrow keys. The workspace remembers its pane assignments, focus, and divider position when the sessions can be restored.
+- **Attach files** under **+** imports files or folders into `~/attachments` and inserts shell-quoted paths without pressing Enter.
+- The text editor handles UTF-8 source files up to 512 KiB. Use **More → Find and replace** or **Undo** in the text editor. Drafts are kept locally and saves check for external changes.
+- On a wide window, long-press a live port and choose **Open beside terminal**. The dock can reload the page or hand it off to the full Dev Browser for inspection.
+- The terminal context menu opens **Session command history** for shells that report command text with OSC 133. **Edit extra keys** opens the Termux configuration. Run `termux-reload-settings` after saving it.
+- Small inline images can be shown with a single OSC 1337 `File=inline=1` sequence. Use base64 data that fits within the 8 KiB OSC limit. Images are tracked in a bounded scrollback cache and cleared when the terminal reflows. Multipart images and other graphics protocols are outside this implementation.
+
 ### Warp-Inspired Design & Toolbar
 - **Distilled 4-Action Toolbar**: Cleaned up the cluttered header into 4 clear controls: `Files`, `Extra Keys`, `+ (New Tab)`, and an overflow `⋮ More` popup menu.
 - **Deep Slate/Charcoal Visual Palette**: High-contrast, modern dark UI styling inspired by modern desktop terminals like Warp.

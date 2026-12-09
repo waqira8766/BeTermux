@@ -22,4 +22,33 @@
 5. Improve terminal history, selection, image rendering, gestures, and toolbar customization.
 6. Profile and validate on Android tablets with 6 GB RAM, then build the signed universal APK.
 
-The feature phases have yet to begin. Keep all features free and leave AI provider integration, AI chat, and CLI installations out of the app. Build and test after each phase. Use visual and device checks when a target is available.
+[`AGENTS.md`](AGENTS.md) records the UI, accessibility, performance, and product rules for future changes.
+
+## Phase 1 progress
+
+- The running app now opens a second live session from **More → Split terminal**. `TerminalSplitLayout` keeps both native terminal views mounted while switching between stacked and side-by-side layouts based on window width.
+- Touch, keyboard, and accessibility actions resize the divider. The divider ratio is saved per workspace. The pane pair and focus can be restored after activity recreation when both sessions still exist. Closing the split keeps the selected session visible and leaves the other session tab available.
+- The selected pane receives hardware keys and extra-key toolbar input. Output is routed to the appropriate visible terminal view.
+- The debug APK build, 102 app tests, and 151 terminal-emulator tests passed. Regression coverage includes the toolbar action, sizing at compact and wide widths, accessible resizing, and retaining the chosen view on close.
+- The checkpoint also saves pane assignments by workspace and remaps saved handles when the service recreates sessions. On-device touch, IME, rotation, and shell restoration checks remain open.
+
+## Phase 2 attachment import
+
+- **+ → Attach files**, **More → Attach files**, and the extra-keys attachment button open the Android picker for multiple documents or a folder. Clipboard image import remains available.
+- Imports stream into `~/attachments` and keep folder structure. An unsuccessful import removes its partial files. Successful imports are kept for shell access and can be managed from the file manager.
+- Paths are shell-quoted and pasted into the originating terminal while it is focused. If focus or the session changes, the paths are copied to the clipboard. The paste contains no Enter key or line break.
+- The universal debug APK built and passed signature verification. All 105 app tests and 151 terminal-emulator tests passed, including folder copy, rollback after a failed import, filename sanitization, and shell quoting.
+- Android picker interaction and clipboard behavior still need an on-device check. If the activity is destroyed during an import, a successful copy remains on disk and the automatic paste is skipped.
+
+## Phases 3–6 checkpoint
+
+- The existing editor loads bounded UTF-8 documents off the main thread. It checks for external changes before replacing a file, preserves local drafts, and offers a bounded undo history and literal find and replace.
+- A live port's menu can open a loopback preview beside the terminal on wide screens. The dock has reload, close, and a handoff to the existing Dev Browser. It pauses when hidden and destroys its WebView on close. The scanner remembers a bounded set of loopback ports entered in the browser.
+- The terminal supports small single-sequence OSC 1337 images, copying full selected lines, and recalling OSC 133 command text from the current session. The extra-keys configuration is accessible from the terminal menu. Pinch zoom and tap-to-show-keyboard are configurable.
+- Inline images retain at most eight bounded payloads per emulator, and each view retains up to four decoded images. Draft files, undo history, and preview instances also have fixed limits. Physical 6 GB tablet profiling, accessibility checks, and device launch are outstanding because the cloud machine has no Android target or KVM.
+
+## Final build checkpoint
+
+- The file manager and workspace file tabs share bounded loading, draft recovery, and conflict-checked saves. Both code editors offer find and replace.
+- Debug and release builds passed. All 108 app tests and 152 terminal-emulator tests passed. APK signature verification and byte comparison of the embedded Termux archives passed for all four architectures.
+- Universal release APK: `app/build/outputs/apk/release/BeTermux-v1.0.0-upgrade_universal.apk`. This uses the repository's existing test signing key. SHA-256: `20bec426e25e6706e9c360b488191b470aec8375cda3f9a34eb1d82f939b00ff`.
